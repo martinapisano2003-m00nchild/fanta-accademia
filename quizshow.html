@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Fanta-Accademia 2026</title>
+  <meta name="description" content="Il gioco goliardico definitivo sulla vita universitaria e accademica. Schiera i tuoi docenti e colleghi preferiti, accumula CFA e scala la classifica!">
+  <script src="theme.js?v=20261114b"></script><script>FantaTheme.ensurePage('quizshow');FantaTheme.applyVariant()</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Instrument+Sans:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/bold/style.css">
+  <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
+  <link rel="stylesheet" href="quizshow/quizshow.css?v=20261114f">
+  <link rel="stylesheet" href="quizshow/notturno.css?v=20261114b">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><text y=%2226%22 font-size=%2226%22>🏛️</text></svg>">
+
+  <!-- PWA & Mobile App Support -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#f3ecdf">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="FantaAccademia">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+</head>
+<body class="qs">
+
+  <!-- ============ GATEKEEPER (parola d'ordine del sito) ============ -->
+  <div id="gatekeeperOverlay" class="qs-gate">
+    <div class="qs-gate-inner">
+      <div class="qs-logo qs-logo--big" aria-hidden="true">FANTA<br><span>ACCADEMIA</span></div>
+
+      <div class="qs-stage qs-gate-stage">
+        <span class="qs-badge-sticker qs-wiggle">Area riservata</span>
+        <small class="qs-stage-kicker">STAGIONE 2026</small>
+        <div class="qs-gate-lock"><i class="ph-fill ph-lock-key" aria-hidden="true"></i></div>
+        <h1 class="qs-gate-title">Parola d'ordine</h1>
+        <p class="qs-gate-sub">Lo studio apre solo a chi la conosce. Dilla giusta e si va in onda.</p>
+      </div>
+
+      <label class="qs-label" for="gatekeeperPassword">Parola d'ordine del sito</label>
+      <div class="qs-input-group">
+        <input type="password" id="gatekeeperPassword" class="qs-input" placeholder="Scrivila qui…" autocomplete="off">
+        <button type="button" id="toggleGatePwd" class="qs-icon-btn" aria-label="Mostra o nascondi la parola d'ordine"><i class="ph-bold ph-eye" aria-hidden="true"></i></button>
+      </div>
+
+      <button type="button" id="gatekeeperSubmit" class="qs-btn qs-btn--primary qs-btn--block">
+        <span>Sblocca il portale</span><i class="ph-bold ph-arrow-right" aria-hidden="true"></i>
+      </button>
+
+      <p class="qs-gate-hint">Parola d'ordine del sito: <code>FantaAccademia2026!</code></p>
+    </div>
+  </div>
+
+  <!-- ============ HEADER ============ -->
+  <header class="qs-header">
+    <button type="button" class="qs-logo" onclick="app.switchTab('home')" aria-label="Fanta-Accademia, vai alla Home">FANTA<br><span>ACCADEMIA</span></button>
+    <button type="button" class="qs-avatar-btn" id="qsAvatarBtn" onclick="app.openAvatarMenu()" aria-label="Apri il menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="appDrawer">
+      <span class="qs-avatar-face" id="headerUserAvatar"><i class="ph-bold ph-user" aria-hidden="true"></i></span>
+      <span class="qs-avatar-menu-dot" aria-hidden="true"><i class="ph-bold ph-list"></i></span>
+    </button>
+  </header>
+
+  <!-- ============ CONTENUTO ============ -->
+  <main class="qs-main">
+
+    <section id="tab-home" class="tab-section active">
+      <h2 class="qs-section-title"><span class="qs-title-icon"><i class="ph-bold ph-house" aria-hidden="true"></i></span>Home</h2>
+    </section>
+
+    <section id="tab-classifica" class="tab-section">
+      <h2 class="qs-section-title"><span class="qs-title-icon"><i class="ph-bold ph-trophy" aria-hidden="true"></i></span>Classifica</h2>
+    </section>
+
+    <section id="tab-social" class="tab-section">
+      <h2 class="qs-section-title"><span class="qs-title-icon"><i class="ph-bold ph-chats-circle" aria-hidden="true"></i></span>Bacheca</h2>
+    </section>
+
+    <section id="tab-squadra" class="tab-section">
+      <h2 class="qs-section-title"><span class="qs-title-icon"><i class="ph-bold ph-soccer-ball" aria-hidden="true"></i></span>La tua squadra</h2>
+    </section>
+
+    <section id="tab-evento" class="tab-section">
+      <h2 class="qs-section-title"><span class="qs-title-icon"><i class="ph-bold ph-confetti" aria-hidden="true"></i></span>Evento</h2>
+    </section>
+
+    <section id="tab-personaggi" class="tab-section">
+      <h2 class="qs-section-title"><span class="qs-title-icon"><i class="ph-bold ph-users-three" aria-hidden="true"></i></span>Personaggi &amp; CFA</h2>
+    </section>
+
+    <section id="tab-regolamento" class="tab-section">
+      <h2 class="qs-section-title"><span class="qs-title-icon"><i class="ph-bold ph-scroll" aria-hidden="true"></i></span>Regolamento</h2>
+    </section>
+
+    <section id="tab-secret" class="tab-section">
+      <h2 class="qs-section-title"><span class="qs-title-icon"><i class="ph-bold ph-detective" aria-hidden="true"></i></span>Secret Rules</h2>
+    </section>
+
+    <section id="tab-soffiate" class="tab-section">
+      <h2 class="qs-section-title"><span class="qs-title-icon"><i class="ph-bold ph-envelope-simple" aria-hidden="true"></i></span>Soffiate del Master</h2>
+    </section>
+
+    <section id="tab-master" class="tab-section">
+      <h2 class="qs-section-title"><span class="qs-title-icon"><i class="ph-bold ph-crown" aria-hidden="true"></i></span>Pannello Master</h2>
+
+      <!-- Regia dello show. Le parti che cambiano si disegnano nei contenitori #qsMaster* (quizshow/screen-master.js);
+           i form restano statici: i loro id sono letti dai metodi setup* ereditati da app.js -->
+      <div class="qs-master">
+        <div id="qsMasterSummary"></div>
+        <p id="qsMasterArmStatus" class="qs-visually-hidden" role="status" aria-live="polite"></p>
+
+        <!-- Su computer due colonne: a sinistra si decide (verdetti, live), a destra gli strumenti -->
+        <div class="qs-mcol qs-mcol--live">
+        <section class="qs-msec" id="qsMasterSecPending" aria-labelledby="qsMasterHPending">
+          <h3 class="qs-mhead" tabindex="-1" id="qsMasterHPending"><span class="qs-mhead-n" aria-hidden="true">1</span><span>In attesa del verdetto</span></h3>
+          <div id="qsMasterPending"></div>
+        </section>
+
+        <section class="qs-msec" id="qsMasterSecLive" aria-labelledby="qsMasterHLive">
+          <h3 class="qs-mhead" tabindex="-1" id="qsMasterHLive"><span class="qs-mhead-n" aria-hidden="true">2</span><span>Live scoring</span></h3>
+          <p class="qs-help">Scegli chi è in scena, poi tocca l'evento <b>due volte</b>: i punti vanno subito a tutte le squadre confermate che lo schierano.</p>
+          <div id="qsMasterLive"></div>
+        </section>
+        </div>
+
+        <div class="qs-mcol qs-mcol--tools">
+
+        <section class="qs-msec" id="qsMasterSecTeams" aria-labelledby="qsMasterHTeams">
+          <h3 class="qs-mhead" tabindex="-1" id="qsMasterHTeams"><span class="qs-mhead-n" aria-hidden="true">3</span><span>Squadre</span></h3>
+          <div class="qs-card qs-form-card">
+            <h4 class="qs-card-title"><i class="ph-bold ph-lock-simple-open" aria-hidden="true"></i> Riapri una squadra</h4>
+            <p class="qs-help">Qualcuno ha confermato di fretta e implora pietà? Riaprigli la squadra: potrà cambiarla finché non la conferma di nuovo.</p>
+            <label class="qs-label" for="masterUnlockCoachSelect">Allenatore</label>
+            <select id="masterUnlockCoachSelect" class="qs-input"></select>
+            <button type="button" id="qsMasterUnlockBtn" class="qs-btn qs-btn--no qs-btn--block qs-mdanger-btn" onclick="app.qsMasterAskUnlock()"><i class="ph-bold ph-lock-simple-open" aria-hidden="true"></i><span>Riapri la squadra…</span></button>
+          </div>
+        </section>
+
+        <section class="qs-msec" id="qsMasterSecNews" aria-labelledby="qsMasterHNews">
+          <h3 class="qs-mhead" tabindex="-1" id="qsMasterHNews"><span class="qs-mhead-n" aria-hidden="true">4</span><span>Annunci</span></h3>
+          <div class="qs-mgrid">
+            <div class="qs-card qs-form-card">
+              <h4 class="qs-card-title"><i class="ph-bold ph-megaphone-simple" aria-hidden="true"></i> Avviso in Home</h4>
+              <p class="qs-help">Lo leggono tutti appena aprono l'app.</p>
+              <form id="formNewNotice">
+                <label class="qs-label" for="noticeTipoSelect">Tipo di avviso</label>
+                <select id="noticeTipoSelect" class="qs-input">
+                  <option value="IMPREVISTO SETTIMANALE">⚡ IMPREVISTO SETTIMANALE</option>
+                  <option value="ANNUNCIO MASTER">⏳ ANNUNCIO MASTER</option>
+                  <option value="LORE ALERT">👁️ LORE ALERT</option>
+                </select>
+                <label class="qs-label" for="noticeTitoloInput">Titolo</label>
+                <input type="text" id="noticeTitoloInput" class="qs-input" placeholder="Es. Guasto ascensore..." required>
+                <label class="qs-label" for="noticeTestoInput">Descrizione / effetto</label>
+                <textarea id="noticeTestoInput" class="qs-input" rows="3" placeholder="Dettagli e variazioni di punteggio..." required></textarea>
+                <button type="submit" class="qs-btn qs-btn--primary qs-btn--block"><i class="ph-bold ph-megaphone-simple" aria-hidden="true"></i><span>Pubblica in Home</span></button>
+              </form>
+            </div>
+
+            <div class="qs-card qs-form-card qs-mcard--tip">
+              <h4 class="qs-card-title"><i class="ph-bold ph-envelope-simple" aria-hidden="true"></i> Nuova soffiata</h4>
+              <p class="qs-help">Finisce nel caveau: la vede solo chi ha te in squadra.</p>
+              <form id="formNewTip">
+                <label class="qs-label" for="tipTitoloInput">Titolo della soffiata</label>
+                <input type="text" id="tipTitoloInput" class="qs-input" placeholder="Es. Segreto su Gucci e la borsa..." required>
+                <label class="qs-label" for="tipTestoInput">Contenuto confidenziale</label>
+                <textarea id="tipTestoInput" class="qs-input" rows="3" placeholder="Informazioni privilegiate per i tuoi discepoli..." required></textarea>
+                <button type="submit" class="qs-btn qs-btn--primary qs-btn--block"><i class="ph-bold ph-vault" aria-hidden="true"></i><span>Salva nel caveau</span></button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <section class="qs-msec" id="qsMasterSecPoints" aria-labelledby="qsMasterHPoints">
+          <h3 class="qs-mhead" tabindex="-1" id="qsMasterHPoints"><span class="qs-mhead-n" aria-hidden="true">5</span><span>Punti</span></h3>
+          <div class="qs-mgrid">
+            <div class="qs-card qs-form-card">
+              <h4 class="qs-card-title"><i class="ph-bold ph-scales" aria-hidden="true"></i> Punti a mano</h4>
+              <p class="qs-help">A un solo allenatore, con la motivazione nel suo storico.</p>
+              <form id="formManualPoints">
+                <label class="qs-label" for="manualCoachSelect">Allenatore</label>
+                <select id="manualCoachSelect" class="qs-input"></select>
+                <label class="qs-label" for="manualPointsInput">Punti (+ o −)</label>
+                <input type="number" id="manualPointsInput" class="qs-input" inputmode="numeric" placeholder="Es. 50 o -30" required>
+                <label class="qs-label" for="manualMotivoInput">Motivazione</label>
+                <input type="text" id="manualMotivoInput" class="qs-input" placeholder="Es. Bonus fedeltà aula magna" required>
+                <button type="submit" class="qs-btn qs-btn--primary qs-btn--block"><i class="ph-bold ph-scales" aria-hidden="true"></i><span>Applica i punti</span></button>
+              </form>
+            </div>
+
+            <div class="qs-card qs-form-card">
+              <h4 class="qs-card-title"><i class="ph-bold ph-lightning" aria-hidden="true"></i> Evento diretto</h4>
+              <p class="qs-help">Punti a tutte le squadre con quel personaggio, più l'annuncio ufficiale in Home.</p>
+              <form id="formMasterDirectEvent">
+                <label class="qs-label" for="directEventCharSelect">Personaggio coinvolto *</label>
+                <select id="directEventCharSelect" class="qs-input" required></select>
+                <label class="qs-label" for="directEventTitleInput">Titolo evento *</label>
+                <input type="text" id="directEventTitleInput" class="qs-input" placeholder="Es. Gucci arriva con la borsa di marca..." required>
+                <label class="qs-label" for="directEventPointsInput">Punti (+ o −) *</label>
+                <input type="number" id="directEventPointsInput" class="qs-input" inputmode="numeric" placeholder="Es. 25 oppure -15" required>
+                <label class="qs-label" for="directEventDescInput">Descrizione / motivazione *</label>
+                <textarea id="directEventDescInput" class="qs-input" rows="2" placeholder="Descrivi brevemente l'evento..." required></textarea>
+                <button type="submit" class="qs-btn qs-btn--primary qs-btn--block"><i class="ph-bold ph-lightning" aria-hidden="true"></i><span>Assegna e pubblica</span></button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <section class="qs-msec" id="qsMasterSecBackup" aria-labelledby="qsMasterHBackup">
+          <h3 class="qs-mhead" tabindex="-1" id="qsMasterHBackup"><span class="qs-mhead-n" aria-hidden="true">6</span><span>Cassaforte</span></h3>
+          <div class="qs-card qs-form-card">
+            <h4 class="qs-card-title"><i class="ph-bold ph-shield-check" aria-hidden="true"></i> Backup dei dati</h4>
+            <p class="qs-help">Una copia completa (JSON) di squadre, punti, segnalazioni, commenti, avvisi e profili, salvata sul tuo dispositivo.</p>
+            <button type="button" class="qs-btn qs-btn--yes qs-btn--block qs-mbackup-btn" onclick="app.downloadDatabaseBackup()"><i class="ph-bold ph-download-simple" aria-hidden="true"></i><span>Scarica il backup</span></button>
+            <div class="qs-mrestore">
+              <p class="qs-mrestore-warn"><i class="ph-fill ph-warning" aria-hidden="true"></i><span><b>Ripristino:</b> sovrascrive i dati attuali con quelli del file. Prima ti chiede conferma.</span></p>
+              <label class="qs-btn qs-btn--no qs-btn--block qs-mdanger-btn qs-mfile">
+                <i class="ph-bold ph-upload-simple" aria-hidden="true"></i><span>Ripristina da un file…</span>
+                <input type="file" accept=".json" id="masterBackupFileInput" class="qs-visually-hidden" onchange="app.restoreDatabaseBackup(this)">
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="qs-msec" id="qsMasterSecEvent" aria-labelledby="qsMasterHEvent">
+          <h3 class="qs-mhead" tabindex="-1" id="qsMasterHEvent"><span class="qs-mhead-n" aria-hidden="true">7</span><span>Evento speciale</span></h3>
+          <div id="qsMasterEvent"></div>
+        </section>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ============ BARRA IN BASSO (colonna laterale su computer) ============ -->
+  <nav class="qs-nav" aria-label="Navigazione principale">
+    <button type="button" class="qs-nav-item active" data-tab="home">
+      <span class="qs-nav-icon"><i class="ph-bold ph-house" aria-hidden="true"></i></span><span class="qs-nav-label">Home</span>
+    </button>
+    <button type="button" class="qs-nav-item" data-tab="classifica">
+      <span class="qs-nav-icon"><i class="ph-bold ph-trophy" aria-hidden="true"></i></span><span class="qs-nav-label">Classifica</span>
+    </button>
+    <button type="button" class="qs-nav-item qs-nav-plus" id="btnOpenNewReportModal">
+      <span class="qs-plus-disc"><i class="ph-bold ph-plus" aria-hidden="true"></i></span><span class="qs-nav-label">Segnala</span>
+    </button>
+    <button type="button" class="qs-nav-item" data-tab="social">
+      <span class="qs-nav-icon"><i class="ph-bold ph-chats-circle" aria-hidden="true"></i></span><span class="qs-nav-label">Bacheca</span>
+    </button>
+    <button type="button" class="qs-nav-item" data-tab="evento">
+      <span class="qs-nav-icon"><i class="ph-bold ph-confetti" aria-hidden="true"></i></span><span class="qs-nav-label">Evento</span>
+    </button>
+  </nav>
+
+  <!-- ============ MENU DELL'AVATAR (gli id sono quelli del menu laterale del Default) ============ -->
+  <div id="drawerOverlay" class="qs-backdrop" onclick="app.closeAvatarMenu()" aria-hidden="true"></div>
+  <aside id="appDrawer" class="qs-sheet qs-menu" role="dialog" aria-modal="true" aria-label="Menu" aria-hidden="true" inert>
+    <div class="qs-sheet-grabber" aria-hidden="true"></div>
+    <div class="qs-menu-head">
+      <span class="qs-sticker qs-sticker--lg" data-qs-avatar aria-hidden="true"></span>
+      <div class="qs-menu-who">
+        <span id="headerUserName" class="qs-menu-name">Ospite</span>
+        <span id="headerUserRole" class="qs-chip">Non connesso</span>
+      </div>
+      <button type="button" class="qs-icon-btn qs-icon-btn--plain" onclick="app.closeAvatarMenu()" aria-label="Chiudi il menu"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+    </div>
+
+    <p class="qs-menu-group">Il gioco</p>
+    <div class="qs-menu-list">
+      <button type="button" class="qs-list-row" data-tab="regolamento"><span class="qs-row-icon"><i class="ph-bold ph-scroll" aria-hidden="true"></i></span><span class="qs-row-label">Regolamento</span><i class="ph-bold ph-caret-right qs-row-go" aria-hidden="true"></i></button>
+      <button type="button" class="qs-list-row" data-tab="secret"><span class="qs-row-icon"><i class="ph-bold ph-detective" aria-hidden="true"></i></span><span class="qs-row-label">Secret Rules</span><i class="ph-bold ph-caret-right qs-row-go" aria-hidden="true"></i></button>
+      <button type="button" class="qs-list-row" data-tab="personaggi"><span class="qs-row-icon"><i class="ph-bold ph-users-three" aria-hidden="true"></i></span><span class="qs-row-label">Personaggi &amp; CFA</span><i class="ph-bold ph-caret-right qs-row-go" aria-hidden="true"></i></button>
+      <button type="button" class="qs-list-row" data-tab="soffiate" data-qs-only="soffiate" hidden><span class="qs-row-icon qs-row-icon--yellow"><i class="ph-bold ph-envelope-simple" aria-hidden="true"></i></span><span class="qs-row-label">Soffiate del Master</span><span class="qs-chip qs-chip--yellow">Esclusivo</span></button>
+      <button type="button" class="qs-list-row" data-tab="evento"><span class="qs-row-icon"><i class="ph-bold ph-confetti" aria-hidden="true"></i></span><span class="qs-row-label">Evento</span><span class="qs-chip" data-qs-event-closed>Chiuso</span></button>
+      <button type="button" class="qs-list-row" data-tab="master" data-qs-only="master" hidden><span class="qs-row-icon qs-row-icon--cobalt"><i class="ph-bold ph-crown" aria-hidden="true"></i></span><span class="qs-row-label">Pannello Master</span><span class="qs-chip qs-chip--yellow">Admin</span></button>
+    </div>
+
+    <p class="qs-menu-group">Tu e l'app</p>
+    <div class="qs-menu-list">
+      <button type="button" class="qs-list-row" id="userBadgeBtn" onclick="app.closeAvatarMenu()"><span class="qs-row-icon"><i class="ph-bold ph-user-circle" aria-hidden="true"></i></span><span class="qs-row-label">Profilo</span><i class="ph-bold ph-caret-right qs-row-go" aria-hidden="true"></i></button>
+      <button type="button" class="qs-list-row" onclick="app.closeAvatarMenu(); FantaTheme.openPicker()"><span class="qs-row-icon"><i class="ph-bold ph-palette" aria-hidden="true"></i></span><span class="qs-row-label">Tema</span><i class="ph-bold ph-caret-right qs-row-go" aria-hidden="true"></i></button>
+      <button type="button" class="qs-list-row" id="drawerNotifBtn" onclick="app.closeAvatarMenu(); app.toggleNotifications()"><span class="qs-row-icon" id="drawerNotifIcon"><i class="ph-bold ph-bell" aria-hidden="true"></i></span><span class="qs-row-label" id="drawerNotifLabel">Notifiche</span></button>
+      <button type="button" class="qs-list-row" id="drawerPwaInstallBtn" onclick="app.closeAvatarMenu(); app.promptPwaInstall()"><span class="qs-row-icon"><i class="ph-bold ph-device-mobile" aria-hidden="true"></i></span><span class="qs-row-label">Guida installazione</span><i class="ph-bold ph-caret-right qs-row-go" aria-hidden="true"></i></button>
+      <button type="button" class="qs-list-row" id="soundToggleBtn"><span class="qs-row-icon"><i class="ph-bold ph-speaker-high" aria-hidden="true"></i></span><span class="qs-row-label">Suoni</span></button>
+    </div>
+
+    <div class="qs-menu-foot">
+      <button type="button" class="qs-btn qs-btn--ghost" onclick="app.closeAvatarMenu(); app.lockGatekeeper()"><i class="ph-bold ph-lock-simple" aria-hidden="true"></i><span>Blocca sito</span></button>
+      <button type="button" class="qs-btn qs-btn--no" id="logoutBtn" onclick="app.closeAvatarMenu()" hidden><i class="ph-bold ph-sign-out" aria-hidden="true"></i><span>Esci</span></button>
+    </div>
+  </aside>
+
+  <!-- ============ LOGIN ============ -->
+  <div id="loginModal" class="modal-overlay qs-modal">
+    <div class="qs-modal-panel" role="dialog" aria-modal="true" aria-labelledby="qsLoginTitle">
+      <div class="qs-modal-hero">
+        <span class="qs-badge-sticker">Si va in onda</span>
+        <h2 class="qs-modal-title" id="qsLoginTitle">Chi sei, concorrente?</h2>
+        <p class="qs-help">Nome utente e password personale. Se li hai persi, chiedi al Master Martina.</p>
+      </div>
+      <form id="formManualLogin">
+        <label class="qs-label" for="loginUsername">Nome utente</label>
+        <input type="text" id="loginUsername" class="qs-input" placeholder="Es. Marco, Erika, Bea, Martina..." required autocomplete="username">
+        <label class="qs-label" for="loginPassword">Password personale</label>
+        <input type="password" id="loginPassword" class="qs-input" placeholder="Password personale..." required autocomplete="current-password">
+        <button type="submit" class="qs-btn qs-btn--primary qs-btn--block">Entra in studio <i class="ph-bold ph-arrow-right" aria-hidden="true"></i></button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============ NUOVA SEGNALAZIONE ============ -->
+  <div id="newReportModal" class="modal-overlay qs-modal qs-modal--sheet">
+    <div class="qs-modal-panel" role="dialog" aria-modal="true" aria-labelledby="qsReportTitle">
+      <button type="button" class="qs-modal-close" data-close-modal aria-label="Chiudi"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+      <h2 class="qs-modal-title" id="qsReportTitle">Segnala un fatto</h2>
+      <p class="qs-help">Racconta cos'è successo e proponi i punti. Votano tutti, decide il Master.</p>
+
+      <form id="formNewReport" class="qs-report-form">
+        <section class="qs-step" aria-labelledby="qsStep1">
+          <h3 class="qs-step-head" id="qsStep1"><span class="qs-step-num" aria-hidden="true">1</span>Cosa è successo</h3>
+
+          <label class="qs-label" for="reportEventoSelect">Evento dal regolamento</label>
+          <select id="reportEventoSelect" class="qs-input"></select>
+
+          <label class="qs-label" for="reportCustomCatInput">Oppure scrivi tu la categoria</label>
+          <input type="text" id="reportCustomCatInput" class="qs-input" placeholder="Es. Aneddoto assurdo durante l'appello">
+
+          <label class="qs-label" for="reportTitoloInput">Titolo *</label>
+          <input type="text" id="reportTitoloInput" class="qs-input" placeholder="Es. Gucci si presenta con occhiali da sole in aula..." required>
+
+          <label class="qs-label" for="reportDescInput">Racconta *</label>
+          <textarea id="reportDescInput" class="qs-input" rows="3" placeholder="Racconta esattamente cosa è successo..." required></textarea>
+        </section>
+
+        <section class="qs-step" aria-labelledby="qsStep2">
+          <h3 class="qs-step-head" id="qsStep2"><span class="qs-step-num qs-step-num--green" aria-hidden="true">2</span>Chi c'entra</h3>
+          <span class="qs-label qs-label--flush">Tocca uno o più personaggi *</span>
+          <div id="reportCharPickerMulti" class="qs-chip-picker"></div>
+          <input type="hidden" id="reportSelectedCharsHidden" required>
+        </section>
+
+        <section class="qs-step" aria-labelledby="qsStep3">
+          <h3 class="qs-step-head" id="qsStep3"><span class="qs-step-num qs-step-num--tomato" aria-hidden="true">3</span>Prova e punti</h3>
+
+          <span class="qs-label qs-label--flush">Foto o prova</span>
+          <div class="qs-photo-row">
+            <label class="qs-btn qs-btn--ghost qs-file-btn">
+              <i class="ph-bold ph-camera" aria-hidden="true"></i><span>Galleria o fotocamera</span>
+              <input type="file" id="reportPhotoFileInput" accept="image/*" class="qs-visually-hidden" onchange="app.handleReportPhotoUpload(event)">
+            </label>
+            <input type="url" id="reportFotoUrlInput" class="qs-input" placeholder="…oppure incolla un link https://" aria-label="Link della foto">
+          </div>
+          <div id="reportPhotoPreviewContainer" class="qs-photo-preview" style="display: none;">
+            <img id="reportPhotoPreviewImg" alt="Anteprima della prova">
+            <button type="button" class="qs-icon-btn qs-photo-remove" onclick="app.removeReportPhotoUpload()" aria-label="Rimuovi la foto"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+          </div>
+
+          <label class="qs-label" for="reportPuntiInput">Punti proposti (+ o −) *</label>
+          <input type="number" id="reportPuntiInput" class="qs-input qs-points-input" value="25" required>
+        </section>
+
+        <button type="submit" class="qs-btn qs-btn--no qs-btn--block">Invia al Master</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============ DETTAGLIO ALLENATORE ============ -->
+  <div id="coachDetailsModal" class="modal-overlay qs-modal">
+    <div class="qs-modal-panel" role="dialog" aria-modal="true" aria-label="Dettaglio allenatore">
+      <button type="button" class="qs-modal-close" data-close-modal aria-label="Chiudi"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+      <div id="coachDetailsModalBody"></div>
+    </div>
+  </div>
+
+  <!-- ============ SCHEDA PERSONAGGIO (Home, Catalogo) ============ -->
+  <div id="characterModal" class="modal-overlay qs-modal">
+    <div class="qs-modal-panel" role="dialog" aria-modal="true" aria-labelledby="qsCharTitle">
+      <button type="button" class="qs-modal-close" data-close-modal aria-label="Chiudi"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+      <div id="characterModalBody"></div>
+    </div>
+  </div>
+
+  <!-- ============ PROFILO ============ -->
+  <div id="profileModal" class="modal-overlay qs-modal">
+    <div class="qs-modal-panel" role="dialog" aria-modal="true" aria-label="Profilo">
+      <button type="button" class="qs-modal-close" data-close-modal aria-label="Chiudi"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+      <div id="profileModalBody"></div>
+    </div>
+  </div>
+
+  <!-- ============ GUIDA NOTIFICHE E INSTALLAZIONE ============ -->
+  <div id="pwaInstallModal" class="modal-overlay qs-modal">
+    <div class="qs-modal-panel" role="dialog" aria-modal="true" aria-labelledby="qsPwaTitle">
+      <button type="button" class="qs-modal-close" data-close-modal aria-label="Chiudi"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+      <h2 class="qs-modal-title" id="qsPwaTitle">Notifiche sul telefono</h2>
+      <p class="qs-help">Per ricevere avvisi del Master, risultati e segnalazioni direttamente sul telefono, segui i passaggi per il tuo dispositivo.</p>
+
+      <div class="qs-card qs-guide">
+        <h3 class="qs-card-title"><i class="ph-bold ph-apple-logo" aria-hidden="true"></i> iPhone o iPad (Safari)</h3>
+        <p class="qs-guide-warn"><strong>Regola di Apple:</strong> su iPhone le notifiche web funzionano <u>solo</u> se aggiungi l'app alla schermata Home.</p>
+        <ol>
+          <li>Apri il sito del Fanta-Accademia in <b>Safari</b>.</li>
+          <li>Tocca in basso al centro l'icona <b>Condividi</b> (il quadrato con la freccia verso l'alto).</li>
+          <li>Scorri il menu e tocca <b>"Aggiungi alla schermata Home"</b>.</li>
+          <li>Tocca <b>Aggiungi</b> in alto a destra.</li>
+          <li><b>Chiudi Safari e apri la nuova icona</b> sulla schermata Home: l'app si apre a schermo intero.</li>
+          <li>Tocca il tuo avatar in alto a destra, poi <b>"Attiva le notifiche"</b> e premi <b>Consenti</b>.</li>
+        </ol>
+      </div>
+
+      <div class="qs-card qs-guide">
+        <h3 class="qs-card-title"><i class="ph-bold ph-android-logo" aria-hidden="true"></i> Android (Google Chrome)</h3>
+        <ol>
+          <li>Apri il sito in <b>Google Chrome</b>.</li>
+          <li>Tocca i <b>tre puntini (⋮)</b> in alto a destra, poi <b>"Installa app"</b> o <b>"Aggiungi a schermata Home"</b>.</li>
+          <li>Tocca il tuo avatar in alto a destra, poi <b>"Attiva le notifiche"</b>.</li>
+          <li>Quando il browser chiede il permesso, tocca <b>Consenti</b>.</li>
+        </ol>
+      </div>
+
+      <p class="qs-help">Le notifiche arrivano mentre l'app è aperta o in sottofondo. Se l'app è chiusa del tutto, gli aggiornamenti persi compaiono alla riapertura.</p>
+      <button type="button" class="qs-btn qs-btn--primary qs-btn--block" onclick="app.closeAllModals()">Perfetto, ho capito!</button>
+    </div>
+  </div>
+
+  <!-- ============ TEMA ============ -->
+  <div id="themeModal" class="modal-overlay qs-modal">
+    <div class="qs-modal-panel" role="dialog" aria-modal="true" aria-label="Tema">
+      <button type="button" class="qs-modal-close" data-close-modal aria-label="Chiudi"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+      <div id="themeModalBody"></div>
+    </div>
+  </div>
+
+  <!-- ============ FOTO A TUTTO SCHERMO ============ -->
+  <div id="imageLightboxModal" class="modal-overlay qs-lightbox" onclick="app.closeAllModals()">
+    <div class="qs-lightbox-box" onclick="event.stopPropagation()">
+      <button type="button" class="qs-modal-close" data-close-modal aria-label="Chiudi la foto"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+      <img id="lightboxImage" alt="Foto della segnalazione a tutto schermo">
+      <div id="lightboxCaption" class="qs-lightbox-caption"></div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="qs-toasts" aria-live="polite"></div>
+
+  <!-- FIREBASE COMPAT SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <script>
+    // ============================================================
+    // FIREBASE CONFIGURATION — FANTA-ACCADEMIA 2026
+    // ============================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyCjl3rMindYJccsX2kLHjq9kJ1J4Fu8YvQ",
+      authDomain: "fanta-accademia-2026.firebaseapp.com",
+      databaseURL: "https://fanta-accademia-2026-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "fanta-accademia-2026",
+      storageBucket: "fanta-accademia-2026.firebasestorage.app",
+      messagingSenderId: "226279916275",
+      appId: "1:226279916275:web:1d11dcf72a999a0a68ad86"
+    };
+    firebase.initializeApp(firebaseConfig);
+    window.fantaAuth = firebase.auth();
+    window.fantaDB = firebase.database();
+  </script>
+
+  <!-- SCRIPTS -->
+  <script src="data.js?v=20261114b"></script>
+  <script src="app.js?v=20261114b"></script>
+  <script src="quizshow/logic.js?v=20261114d"></script>
+  <script src="quizshow/lines.js?v=20261114b"></script>
+  <script src="quizshow/app-core.js?v=20261114c"></script>
+  <script src="quizshow/screen-home.js?v=20261114b"></script>
+  <script src="quizshow/screen-bacheca.js?v=20261114f"></script>
+  <script src="quizshow/screen-squadra.js?v=20261114b"></script>
+  <script src="quizshow/screen-info.js?v=20261114b"></script>
+  <script src="quizshow/screen-master.js?v=20261114b"></script>
+</body>
+</html>

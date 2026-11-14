@@ -34,7 +34,6 @@ class FantaApp {
 
     this.initAudio();
     this.initDOM();
-    this.ensureHalloweenNotice();
     if (this.currentUser) {
       this.applyUserPalette(this.currentUser.username);
     }
@@ -47,17 +46,20 @@ class FantaApp {
     }
   }
 
+  // Garantisce la presenza dell'avviso Halloween (solo se manca, con scrittura atomica)
   ensureHalloweenNotice() {
+    if (this._halloweenNoticeChecked || !window.fantaDB) return;
+    this._halloweenNoticeChecked = true;
     try {
       const notices = this.getData('fanta_notices') || [];
-      const hasHalloween = notices.some(n => n.id === 'notice-halloween-2026');
-      if (!hasHalloween) {
-        const halloweenNotice = (typeof INITIAL_NOTICES !== 'undefined' ? INITIAL_NOTICES : []).find(n => n.id === 'notice-halloween-2026');
-        if (halloweenNotice) {
-          notices.unshift(halloweenNotice);
-          this.saveData('fanta_notices', notices);
-        }
-      }
+      if (notices.some(n => n.id === 'notice-halloween-2026')) return;
+      const halloweenNotice = (typeof INITIAL_NOTICES !== 'undefined' ? INITIAL_NOTICES : []).find(n => n.id === 'notice-halloween-2026');
+      if (!halloweenNotice) return;
+      window.fantaDB.ref('fanta_notices').transaction(cur => {
+        const list = this.toList(cur);
+        if (list.some(n => n && n.id === halloweenNotice.id)) return; // già presente: nessuna modifica
+        return [halloweenNotice, ...list];
+      }).catch(e => console.warn("Could not ensure halloween notice", e));
     } catch (e) {
       console.warn("Could not ensure halloween notice", e);
     }
@@ -125,108 +127,158 @@ class FantaApp {
     }
   }
 
-  // --- STORAGE & CLEAN INITIALIZATION ---
-  // Keys synced via Firebase (shared across all devices)
-  // Keys kept local: fanta_users, fanta_gatekeeper_unlocked, fanta_active_user, fanta_sound, fanta_initialized_v4
+  // --- STORAGE & SINCRONIZZAZIONE FIREBASE ---
+  // Chiavi sincronizzate su Firebase (condivise tra tutti i dispositivi).
+  // Chiavi solo locali: fanta_users, fanta_gatekeeper_unlocked, fanta_active_user, fanta_sound
+  //
+  // REGOLA FONDAMENTALE: nessuna scrittura parte mai da una copia locale dell'intero nodo.
+  // Ogni modifica scrive SOLO il percorso interessato (es. fanta_reports/<id>/commenti/<idCommento>)
+  // oppure usa una transaction Firebase (aggiunte a liste, punti in classifica). In questo modo un
+  // dispositivo con dati vecchi o non ancora caricati non può più cancellare il lavoro degli altri.
   get FIREBASE_KEYS() {
     return ['fanta_teams', 'fanta_notices', 'fanta_reports', 'fanta_tips', 'fanta_profiles'];
   }
 
-  initFirebaseAuth() {
-    if (!window.fantaAuth) return;
-    // Autenticazione anonima silenziosa: protegge il database da accessi esterni non autorizzati
-    window.fantaAuth.onAuthStateChanged(user => {
-      if (user) {
-        console.log('[Firebase Auth] Sessione sicura attiva (UID anonimo):', user.uid);
-      } else {
-        window.fantaAuth.signInAnonymously()
-          .then(cred => {
-            console.log('[Firebase Auth] Accesso anonimo eseguito con successo:', cred.user.uid);
-          })
-          .catch(err => {
-            console.warn('[Firebase Auth] Avviso accesso anonimo:', err);
-          });
-      }
-    });
-  }
-
   initStorage() {
-    // 1. Sempre: aggiorna credenziali utenti locali (mai su Firebase)
-    localStorage.setItem('fanta_users', JSON.stringify(INITIAL_USERS));
+    this._cache = {};
+    this._listenerActive = {};
+    this._reportsMigrationChecked = false;
+    this._halloweenNoticeChecked = false;
 
-    // 2. Avvia subito i listener Firebase in tempo reale
-    this.startFirebaseListeners();
+    // Credenziali utenti solo locali (mai su Firebase)
+    try { localStorage.setItem('fanta_users', JSON.stringify(INITIAL_USERS)); } catch (e) {}
 
-    // 3. Autenticazione di background
+    // Pulizia vecchia cache che poteva saturare la memoria del telefono (foto in base64)
+    try { localStorage.removeItem('_fb_cache_fanta_reports'); } catch (e) {}
+
+    // Prima autenticazione, poi listener: se le regole del database richiedono auth,
+    // un listener avviato prima del login veniva annullato per sempre (dati mai aggiornati).
     this.initFirebaseAuth();
   }
 
-  firebaseInitIfEmpty(key, defaultVal) {
+  initFirebaseAuth() {
     if (!window.fantaDB) return;
-    // SICUREZZA: legge prima — scrive SOLO se la chiave non esiste affatto su Firebase
-    window.fantaDB.ref(key).once('value').then(snap => {
-      if (!snap.exists()) {
-        console.log(`[Firebase] Inizializzo ${key} con dati default (prima accensione)`);
-        window.fantaDB.ref(key).set(defaultVal);
+    if (!window.fantaAuth) {
+      this.startFirebaseListeners();
+      return;
+    }
+    // Paracadute: se l'autenticazione non risponde, avvia comunque i listener
+    const fallback = setTimeout(() => this.startFirebaseListeners(), 6000);
+    window.fantaAuth.onAuthStateChanged(user => {
+      if (user) {
+        clearTimeout(fallback);
+        console.log('[Firebase Auth] Sessione attiva (UID anonimo):', user.uid);
+        this.startFirebaseListeners();
       } else {
-        console.log(`[Firebase] ${key} già presente su Firebase — dati preservati`);
+        window.fantaAuth.signInAnonymously().catch(err => {
+          console.warn('[Firebase Auth] Accesso anonimo non riuscito:', err);
+          clearTimeout(fallback);
+          this.startFirebaseListeners();
+        });
       }
-    }).catch(e => console.warn('[Firebase] Errore init per', key, e));
+    });
   }
 
   startFirebaseListeners() {
     if (!window.fantaDB) return;
-    // Ascolta cambiamenti in tempo reale e aggiorna la UI
-    this.FIREBASE_KEYS.forEach(key => {
-      window.fantaDB.ref(key).on('value', snap => {
-        let val = snap.val();
-        if (val !== null) {
-          // Se reports, notices o tips arrivano come oggetto (Firebase dictionary), converti in array per la UI
-          if (['fanta_reports', 'fanta_notices', 'fanta_tips'].includes(key) && typeof val === 'object' && !Array.isArray(val)) {
-            val = Object.values(val).filter(Boolean);
-            if (key === 'fanta_reports') {
-              val.sort((a, b) => (b.id || '').localeCompare(a.id || ''));
-            }
-          }
-          // Notifiche di sistema push sul dispositivo per nuovi eventi
-          this.handleFirebaseRealtimeNotification(key, val);
-          // Cache locale per accesso sincrono
-          localStorage.setItem('_fb_cache_' + key, JSON.stringify(val));
-          // Aggiorna UI se l'app è già inizializzata
-          if (this._appReady) {
-            this.render();
-          }
-        }
-      }, e => console.warn('Firebase listener error', key, e));
+    this.FIREBASE_KEYS.forEach(key => this.attachFirebaseListener(key));
+    this.watchConnectionState();
+  }
+
+  attachFirebaseListener(key) {
+    if (this._listenerActive[key]) return;
+    this._listenerActive[key] = true;
+    window.fantaDB.ref(key).on('value', snap => {
+      try {
+        this.onFirebaseValue(key, snap.val());
+      } catch (e) {
+        console.error('[Firebase] Errore elaborazione dati', key, e);
+      }
+    }, err => {
+      // Listener annullato (es. permesso negato prima del login): riprova invece di restare fermi
+      console.warn('[Firebase] Listener annullato', key, err);
+      this._listenerActive[key] = false;
+      setTimeout(() => this.attachFirebaseListener(key), 4000);
     });
+  }
+
+  watchConnectionState() {
+    if (this._connectionWatched || !window.fantaDB) return;
+    this._connectionWatched = true;
+    let offlineTimer = null;
+    let wasOffline = false;
+    window.fantaDB.ref('.info/connected').on('value', snap => {
+      if (snap.val() === true) {
+        clearTimeout(offlineTimer);
+        if (wasOffline) this.showToast("🟢 Connessione ripristinata: dati sincronizzati.", 'success');
+        wasOffline = false;
+      } else {
+        clearTimeout(offlineTimer);
+        offlineTimer = setTimeout(() => {
+          wasOffline = true;
+          this.showToast("📡 Sei offline: le modifiche verranno salvate appena torna la connessione.", 'danger');
+        }, 5000);
+      }
+    });
+  }
+
+  onFirebaseValue(key, raw) {
+    if (key === 'fanta_reports') this.migrateReportsIfNeeded(raw);
+
+    let val;
+    if (raw === null || raw === undefined) {
+      val = null;
+    } else if (key === 'fanta_reports') {
+      val = this.normalizeReports(raw).list;
+    } else if (key === 'fanta_notices' || key === 'fanta_tips') {
+      val = this.toList(raw);
+    } else if (key === 'fanta_teams') {
+      val = {};
+      Object.entries(raw || {}).forEach(([coach, team]) => { val[coach] = this.normalizeTeam(team); });
+    } else {
+      val = raw;
+    }
+
+    // Notifiche di sistema per nuovi eventi (solo dopo il primo caricamento)
+    if (val) {
+      try { this.handleFirebaseRealtimeNotification(key, val); } catch (e) { console.warn('[Notifiche]', e); }
+    }
+
+    if (val === null) {
+      delete this._cache[key];
+    } else {
+      this._cache[key] = val;
+    }
+    this.persistCache(key, val);
+
+    if (key === 'fanta_notices') this.ensureHalloweenNotice();
+
+    if (this._appReady) this.render();
+  }
+
+  // Cache locale SOLO per mostrare subito qualcosa all'avvio; non è mai usata come base per scrivere.
+  // Le segnalazioni non vengono salvate qui: con le foto superavano il limite di memoria del browser.
+  persistCache(key, val) {
+    if (key === 'fanta_reports') return;
+    try {
+      if (val === null) localStorage.removeItem('_fb_cache_' + key);
+      else localStorage.setItem('_fb_cache_' + key, JSON.stringify(val));
+    } catch (e) {
+      try { localStorage.removeItem('_fb_cache_' + key); } catch (_) {}
+    }
   }
 
   getData(key) {
     try {
       if (this.FIREBASE_KEYS.includes(key)) {
-        // Legge dalla cache locale aggiornata dai listener Firebase
+        if (this._cache && this._cache[key] !== undefined) return this._cache[key];
         const cached = localStorage.getItem('_fb_cache_' + key);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          // Per le liste (reports, notices, tips) garantisce sempre la restituzione di un array
-          if (['fanta_reports', 'fanta_notices', 'fanta_tips'].includes(key)) {
-            if (Array.isArray(parsed)) return parsed.filter(Boolean);
-            if (typeof parsed === 'object' && parsed !== null) {
-              const list = Object.values(parsed).filter(Boolean);
-              if (key === 'fanta_reports') {
-                return list.sort((a, b) => (b.id || '').localeCompare(a.id || ''));
-              }
-              return list;
-            }
-            return [];
-          }
-          return parsed;
-        }
-        // Fallback ai dati iniziali se la cache non è ancora pronta
-        const defaults = { 
-          fanta_teams: INITIAL_TEAMS, 
-          fanta_notices: INITIAL_NOTICES, 
-          fanta_reports: INITIAL_REPORTS, 
+        if (cached) return JSON.parse(cached);
+        // Valori di default SOLO per la visualizzazione mentre arrivano i dati reali
+        const defaults = {
+          fanta_teams: INITIAL_TEAMS,
+          fanta_notices: INITIAL_NOTICES,
+          fanta_reports: INITIAL_REPORTS,
           fanta_tips: MASTER_TIPS,
           fanta_profiles: {}
         };
@@ -238,21 +290,253 @@ class FantaApp {
     }
   }
 
+  // Usato solo per chiavi locali e per il ripristino completo da backup (sovrascrittura voluta)
   saveData(key, val) {
-    if (this.FIREBASE_KEYS.includes(key) && window.fantaDB) {
-      if (key === 'fanta_reports' && Array.isArray(val)) {
-        // Converte in oggetto indicizzato per ID per prevenire array sparsi e race conditions
-        const obj = {};
-        val.forEach(r => { if (r && r.id) obj[r.id] = r; });
-        window.fantaDB.ref(key).update(obj).catch(e => console.warn('Firebase write error', key, e));
-      } else {
-        window.fantaDB.ref(key).set(val).catch(e => console.warn('Firebase write error', key, e));
-      }
-      // Aggiorna anche la cache locale immediatamente per risposta UI istantanea
-      localStorage.setItem('_fb_cache_' + key, JSON.stringify(val));
-    } else {
-      localStorage.setItem(key, JSON.stringify(val));
+    if (this.FIREBASE_KEYS.includes(key)) {
+      let dbVal = val;
+      if (key === 'fanta_reports') dbVal = this.reportsToDbObject(val);
+      return this.dbWrite(this.dbRef(key) && this.dbRef(key).set(dbVal));
     }
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+    return Promise.resolve(true);
+  }
+
+  // --- HELPER DI SCRITTURA SICURA ---
+  dbRef(path) {
+    return window.fantaDB ? window.fantaDB.ref(path) : null;
+  }
+
+  // Esegue una scrittura e avvisa l'utente se fallisce o se resta in coda (offline).
+  // Risolve con il risultato (true per set/update, {committed, snapshot} per transaction) oppure false.
+  dbWrite(promise, errorMsg = "❌ Salvataggio non riuscito! Controlla la connessione e riprova.") {
+    if (!promise) {
+      this.showToast("❌ Database non raggiungibile. Ricarica la pagina e riprova.", 'danger');
+      return Promise.resolve(false);
+    }
+    let settled = false;
+    const slowTimer = setTimeout(() => {
+      if (!settled) this.showToast("⏳ Connessione lenta: il salvataggio è in coda. Non chiudere l'app finché non vedi la conferma.", 'info');
+    }, 4000);
+    return promise.then(res => {
+      settled = true;
+      clearTimeout(slowTimer);
+      return res === undefined ? true : res;
+    }).catch(err => {
+      settled = true;
+      clearTimeout(slowTimer);
+      console.error('[Firebase] Scrittura fallita', err);
+      this.showToast(`${errorMsg}${err && err.code ? ' (' + this.escapeHtml(err.code) + ')' : ''}`, 'danger');
+      return false;
+    });
+  }
+
+  // Aggiunge un elemento in testa a una lista (avvisi, soffiate) in modo atomico
+  dbPrependToList(key, item) {
+    const ref = this.dbRef(key);
+    return this.dbWrite(ref && ref.transaction(cur => {
+      const list = this.toList(cur).filter(x => x && x.id !== item.id);
+      return [item, ...list];
+    }));
+  }
+
+  // Aggiunge una voce allo storico punti di ogni allenatore indicato, in modo atomico
+  creditPoints(coachNames, entry) {
+    const unique = Array.from(new Set(coachNames));
+    return Promise.all(unique.map(coach => {
+      const ref = this.dbRef(`fanta_teams/${coach}`);
+      return this.dbWrite(ref && ref.transaction(cur => {
+        const team = this.normalizeTeam(cur);
+        team.puntiStorico.push({ ...entry });
+        return team;
+      }));
+    }));
+  }
+
+  // Copia profonda delle squadre su cui le funzioni del Master calcolano i nuovi punti
+  cloneTeams() {
+    return JSON.parse(JSON.stringify(this.getData('fanta_teams') || {}));
+  }
+
+  // Salva SOLO le nuove voci di punteggio aggiunte alla copia (diff rispetto ai dati attuali),
+  // con una transaction per squadra: nessuna squadra viene mai riscritta da una copia vecchia.
+  commitTeamPoints(mutatedTeams) {
+    const original = this.getData('fanta_teams') || {};
+    const writes = [];
+    Object.entries(mutatedTeams || {}).forEach(([coach, team]) => {
+      const before = this.toList(original[coach] && original[coach].puntiStorico).length;
+      const added = this.toList(team && team.puntiStorico).slice(before);
+      if (added.length === 0) return;
+      const ref = this.dbRef(`fanta_teams/${coach}`);
+      writes.push(this.dbWrite(ref && ref.transaction(cur => {
+        const t = this.normalizeTeam(cur);
+        added.forEach(entry => t.puntiStorico.push({ ...entry }));
+        return t;
+      })));
+    });
+    return Promise.all(writes);
+  }
+
+  // --- NORMALIZZAZIONE STRUTTURE DATI ---
+  toList(data) {
+    if (!data) return [];
+    if (Array.isArray(data)) return data.filter(Boolean);
+    if (typeof data === 'object') return Object.values(data).filter(Boolean);
+    return [];
+  }
+
+  normalizeTeam(t) {
+    const team = {
+      confirmed: false,
+      docenti: [],
+      collega: null,
+      cfaSpesi: 0,
+      puntiBase: 0,
+      ...(t && typeof t === 'object' ? t : {})
+    };
+    team.docenti = this.toList(team.docenti);
+    team.puntiStorico = this.toList(team.puntiStorico);
+    if (typeof team.puntiBase !== 'number') team.puntiBase = 0;
+    if (team.collega === undefined) team.collega = null;
+    return team;
+  }
+
+  idTimestamp(id) {
+    const m = String(id || '').match(/\d{10,}/);
+    return m ? parseInt(m[0], 10) : 0;
+  }
+
+  normalizeComments(c) {
+    const seen = new Set();
+    const list = [];
+    this.toList(c).forEach(x => {
+      if (!x || typeof x !== 'object' || !x.testo) return;
+      const key = x.id ? String(x.id) : `${x.autore}|${x.data}|${x.testo}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      list.push(x);
+    });
+    return list
+      .map((x, i) => ({ x, i }))
+      .sort((a, b) => (this.idTimestamp(a.x.id) - this.idTimestamp(b.x.id)) || (a.i - b.i))
+      .map(o => o.x);
+  }
+
+  mergeReport(base, over) {
+    const out = { ...base };
+    Object.entries(over || {}).forEach(([k, v]) => {
+      if (k === 'commenti' || k === 'voters') return;
+      if (v !== undefined && v !== null) out[k] = v;
+    });
+    out.commenti = this.normalizeComments([
+      ...this.normalizeComments(base && base.commenti),
+      ...this.normalizeComments(over && over.commenti)
+    ]);
+    out.voters = { ...((base && base.voters) || {}), ...((over && over.voters) || {}) };
+    return out;
+  }
+
+  // Converte qualsiasi struttura storica di fanta_reports (array, oggetto, nodi "fantasma"
+  // creati da commenti/voti scritti su una chiave diversa da quella del report) in una lista pulita.
+  normalizeReports(raw) {
+    const entries = Array.isArray(raw)
+      ? raw.map((v, i) => [String(i), v])
+      : Object.entries(raw || {});
+    const byId = new Map();
+    const orphans = {};
+    const isFull = r => r && typeof r === 'object' && r.id !== undefined && r.id !== null && r.titolo !== undefined;
+
+    // 1) Report completi (se lo stesso report è presente sotto due chiavi, prevale quella = id)
+    entries.forEach(([k, r]) => {
+      if (!isFull(r)) return;
+      const id = String(r.id);
+      const rep = { ...r, id };
+      if (!byId.has(id)) byId.set(id, rep);
+      else if (k === id) byId.set(id, this.mergeReport(byId.get(id), rep));
+      else byId.set(id, this.mergeReport(rep, byId.get(id)));
+    });
+
+    // 2) Nodi parziali (solo commenti/voti/stato) da unire al report corrispondente
+    entries.forEach(([k, r]) => {
+      if (!r || typeof r !== 'object' || isFull(r)) return;
+      if (byId.has(k)) byId.set(k, this.mergeReport(byId.get(k), r));
+      else orphans[k] = r;
+    });
+
+    const list = Array.from(byId.values()).map(r => {
+      const rep = { ...r, commenti: this.normalizeComments(r.commenti) };
+      const voters = rep.voters && typeof rep.voters === 'object' ? rep.voters : {};
+      rep.voters = voters;
+      if (Object.keys(voters).length > 0) {
+        const vals = Object.values(voters);
+        rep.upvotes = vals.filter(v => v === 1).length;
+        rep.downvotes = vals.filter(v => v === -1).length;
+      }
+      return rep;
+    });
+    list.sort((a, b) => (this.idTimestamp(b.id) - this.idTimestamp(a.id)) || String(b.id).localeCompare(String(a.id)));
+    return { list, orphans };
+  }
+
+  safeKey(k) {
+    return String(k).replace(/[.#$\[\]\/]/g, '_');
+  }
+
+  commentsToDbObject(list) {
+    const obj = {};
+    this.normalizeComments(list).forEach((c, i) => {
+      const id = c.id ? String(c.id) : `c-legacy-${i}`;
+      obj[this.safeKey(id)] = { ...c, id };
+    });
+    return obj;
+  }
+
+  reportsToDbObject(listOrRaw) {
+    const { list, orphans } = this.normalizeReports(listOrRaw);
+    const obj = { ...orphans };
+    list.forEach(r => {
+      obj[this.safeKey(r.id)] = { ...r, commenti: this.commentsToDbObject(r.commenti) };
+    });
+    return obj;
+  }
+
+  // Migrazione una tantum: porta tutte le segnalazioni sotto la chiave = id e i commenti
+  // in una mappa (così due commenti simultanei non si sovrascrivono più).
+  migrateReportsIfNeeded(raw) {
+    if (this._reportsMigrationChecked || !raw || !window.fantaDB) return;
+    this._reportsMigrationChecked = true;
+    const { orphans } = this.normalizeReports(raw);
+    const isFull = r => r && typeof r === 'object' && r.id !== undefined && r.id !== null && r.titolo !== undefined;
+    const needs = Array.isArray(raw) || Object.entries(raw).some(([k, r]) => {
+      if (isFull(r)) return String(r.id) !== k || Array.isArray(r.commenti);
+      return !(k in orphans); // nodo parziale da unire al suo report
+    });
+    if (!needs) return;
+    console.log('[Firebase] Migrazione struttura segnalazioni in corso...');
+    window.fantaDB.ref('fanta_reports').transaction(cur => {
+      if (!cur) return cur;
+      return this.reportsToDbObject(cur);
+    }).then(res => {
+      if (res && res.committed) console.log('[Firebase] Migrazione segnalazioni completata');
+    }).catch(e => console.warn('[Firebase] Migrazione segnalazioni non riuscita', e));
+  }
+
+  findReport(reportId) {
+    const reports = this.getData('fanta_reports') || [];
+    return reports.find(r => r.id === reportId || this.jsId(r.id) === reportId) || null;
+  }
+
+  // Id sicuro da inserire dentro attributi onclick
+  jsId(id) {
+    return String(id || '').replace(/[^A-Za-z0-9_-]/g, '');
+  }
+
+  // URL immagine sicuro (foto caricate o link http/https)
+  safeImageUrl(u) {
+    if (!u || typeof u !== 'string') return '';
+    const s = u.trim();
+    if (/^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(s)) return s;
+    if (/^https?:\/\/[^\s"'<>]+$/i.test(s)) return s;
+    return '';
   }
 
   getActiveUser() {
@@ -1152,65 +1436,62 @@ class FantaApp {
   }
 
   _doConfirmSquad(spent) {
-    const teams = this.getData('fanta_teams') || {};
-
-    // Merge con i default per garantire che tutti i campi esistano
-    // (i dati Firebase potrebbero mancare di puntiBase/puntiStorico se re-inseriti manualmente)
-    const existingTeam = teams[this.currentUser.username] || {};
-    const myTeam = {
-      confirmed: false,
-      puntiBase: 0,
-      puntiStorico: [],
-      docenti: [],
-      collega: null,
-      cfaSpesi: 0,
-      ...existingTeam
-    };
-
-    // Assicura che puntiStorico sia sempre un array (sicurezza extra)
-    if (!Array.isArray(myTeam.puntiStorico)) myTeam.puntiStorico = [];
-    if (typeof myTeam.puntiBase !== 'number') myTeam.puntiBase = 0;
-
+    const username = this.currentUser.username;
     const selectedCollegaObj = COLLEGHI.find(c => c.id === this.selectedCollega);
     if (!selectedCollegaObj) {
       this.showToast("⚠️ Errore: collega non trovato. Riprova.", "danger");
       return;
     }
 
-    myTeam.confirmed = true;
-    myTeam.docenti = [...this.selectedDocenti];
-    myTeam.collega = this.selectedCollega;
-    myTeam.cfaSpesi = spent;
-
-    myTeam.puntiBase = 0;
-
-    // Trigger automatici
+    const oggi = new Date().toLocaleDateString('it-IT');
+    const bonusEntries = [];
     if (selectedCollegaObj.nome === "Kiril" || selectedCollegaObj.nome === "Nicole") {
-      myTeam.puntiStorico.push({
-        data: new Date().toLocaleDateString('it-IT'),
-        motivo: `🎖️ Bonus Coraggio: Schierato ${selectedCollegaObj.nome}`,
-        pt: 20
-      });
-      this.showToast(`🎖️ Sorpresa! Accredito Coraggio: +20 pt per aver schierato ${selectedCollegaObj.nome}!`, 'bonus');
+      bonusEntries.push({ data: oggi, motivo: `🎖️ Bonus Coraggio: Schierato ${selectedCollegaObj.nome}`, pt: 20 });
     }
-
     if (selectedCollegaObj.nome === "Martina") {
-      myTeam.puntiStorico.push({
-        data: new Date().toLocaleDateString('it-IT'),
-        motivo: `👑 Mascotte Martina: +100 pt automatici e sblocco Soffiate dal Master`,
-        pt: 100
-      });
-      this.showToast(`👑 Sorpresa! Benedizione Master: +100 pt e sblocco esclusivo delle Soffiate dal Master!`, 'bonus');
+      bonusEntries.push({ data: oggi, motivo: `👑 Mascotte Martina: +100 pt automatici e sblocco Soffiate dal Master`, pt: 100 });
     }
 
-    teams[this.currentUser.username] = myTeam;
-    this.saveData('fanta_teams', teams);
+    const docenti = [...this.selectedDocenti];
+    const collega = this.selectedCollega;
+    const ref = this.dbRef(`fanta_teams/${username}`);
+    const grantedBonuses = [];
 
-    this.playSound('success');
-    this.fireConfetti();
-    this.showToast("🎉 Squadra confermata e sigillata con successo! Ora hai accesso a Classifica, Bacheca e Secret Rules!", "success");
-
-    this.render();
+    // Transaction sulla SOLA squadra dell'utente: preserva i punti già assegnati dal Master
+    // e non tocca le squadre degli altri allenatori.
+    this.dbWrite(ref && ref.transaction(cur => {
+      grantedBonuses.length = 0;
+      const team = this.normalizeTeam(cur);
+      if (team.confirmed) return; // già confermata (es. da un altro dispositivo): nessuna modifica
+      team.confirmed = true;
+      team.docenti = docenti;
+      team.collega = collega;
+      team.cfaSpesi = spent;
+      team.puntiBase = 0;
+      // Il bonus automatico viene accreditato una sola volta anche in caso di sblocco e riconferma
+      bonusEntries.forEach(entry => {
+        if (!team.puntiStorico.some(p => p && p.motivo === entry.motivo)) {
+          team.puntiStorico.push(entry);
+          grantedBonuses.push(entry);
+        }
+      });
+      return team;
+    })).then(res => {
+      if (!res) return;
+      if (res.committed === false) {
+        this.showToast("ℹ️ La tua squadra risulta già confermata.", "info");
+        this.render();
+        return;
+      }
+      grantedBonuses.forEach(entry => {
+        if (entry.pt === 20) this.showToast(`🎖️ Sorpresa! Accredito Coraggio: +20 pt per aver schierato ${selectedCollegaObj.nome}!`, 'bonus');
+        if (entry.pt === 100) this.showToast(`👑 Sorpresa! Benedizione Master: +100 pt e sblocco esclusivo delle Soffiate dal Master!`, 'bonus');
+      });
+      this.playSound('success');
+      this.fireConfetti();
+      this.showToast("🎉 Squadra confermata e sigillata con successo! Ora hai accesso a Classifica, Bacheca e Secret Rules!", "success");
+      this.render();
+    });
   }
 
 
@@ -1875,7 +2156,9 @@ class FantaApp {
       return;
     }
 
-    container.innerHTML = reports.map(r => {
+    const html = reports.map(r => {
+      const rid = this.jsId(r.id);
+      const foto = this.safeImageUrl(r.foto);
       const myVote = (r.voters && this.currentUser && r.voters[this.currentUser.username]) || 0;
       let statusBadge = '';
       if (r.stato === 'approvata') {
@@ -1892,8 +2175,8 @@ class FantaApp {
             <div class="report-author-box">
               ${this.getUserAvatarHtml(r.autore, '32px', '1.4rem')}
               <div>
-                <strong style="color: #fff; font-size: 0.95rem;">${r.autore}</strong>
-                <div style="font-size: 0.75rem; color: var(--text-dark);">${r.data}</div>
+                <strong style="color: #fff; font-size: 0.95rem;">${this.escapeHtml(r.autore)}</strong>
+                <div style="font-size: 0.75rem; color: var(--text-dark);">${this.escapeHtml(r.data)}</div>
               </div>
             </div>
             <div>${statusBadge}</div>
@@ -1910,12 +2193,12 @@ class FantaApp {
               🏆 Categoria: ${this.escapeHtml(r.categoria)}
             </span>
             <span class="char-tiny-pill" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.4); color: #34d399;">
-              ${r.punti >= 0 ? '+' + r.punti : r.punti} pt
+              ${Number(r.punti) >= 0 ? '+' + Number(r.punti) : Number(r.punti)} pt
             </span>
           </div>
 
-          ${r.foto ? `
-            <img src="${r.foto}" alt="Prova Segnalazione" class="report-media-preview" title="Tocca per ingrandire a tutto schermo" onclick="app.openImageLightbox('${this.escapeHtml(r.foto)}', '${this.escapeHtml(r.titolo)}', '${this.escapeHtml(r.autore)}')" onerror="this.style.display='none'" />
+          ${foto ? `
+            <img src="${this.escapeHtml(foto)}" alt="Prova Segnalazione" class="report-media-preview" loading="lazy" title="Tocca per ingrandire a tutto schermo" onclick="app.openReportPhoto('${rid}')" onerror="this.style.display='none'" />
           ` : ''}
 
           ${(this.currentUser && this.currentUser.role === 'master') ? `
@@ -1928,14 +2211,14 @@ class FantaApp {
                 </span>
                 <div style="display: flex; align-items: center; gap: 6px;">
                   <label style="color: var(--text-muted); font-size: 0.8rem; font-weight: 600;">Pt:</label>
-                  <input type="number" id="masterPtEdit-${r.id}" value="${r.punti}" class="form-control" style="width: 75px; padding: 4px 8px; font-weight: 700; font-size: 0.88rem; height: 30px;">
+                  <input type="number" id="masterPtEdit-${rid}" value="${Number(r.punti) || 0}" class="form-control" style="width: 75px; padding: 4px 8px; font-weight: 700; font-size: 0.88rem; height: 30px;">
                 </div>
               </div>
               <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                <button type="button" class="btn-master-approve" style="flex: 1; min-width: 140px; padding: 8px 12px; font-size: 0.84rem; justify-content: center;" onclick="app.approveReport('${r.id}')">
+                <button type="button" class="btn-master-approve" style="flex: 1; min-width: 140px; padding: 8px 12px; font-size: 0.84rem; justify-content: center;" onclick="app.approveReport('${rid}')">
                   ✓ ${r.stato === 'approvata' ? 'Riconvalida' : 'Approva Segnalazione'}
                 </button>
-                <button type="button" class="btn-master-reject" style="flex: 1; min-width: 140px; padding: 8px 12px; font-size: 0.84rem; justify-content: center;" onclick="app.rejectReport('${r.id}')">
+                <button type="button" class="btn-master-reject" style="flex: 1; min-width: 140px; padding: 8px 12px; font-size: 0.84rem; justify-content: center;" onclick="app.rejectReport('${rid}')">
                   ✕ Non Convalidare
                 </button>
               </div>
@@ -1944,26 +2227,26 @@ class FantaApp {
 
           <div class="report-footer">
             <div class="vote-controls">
-              <button class="btn-vote ${myVote === 1 ? 'active-up' : ''}" onclick="app.voteReport('${r.id}', 1)">
+              <button class="btn-vote ${myVote === 1 ? 'active-up' : ''}" onclick="app.voteReport('${rid}', 1)">
                 ▲ Upvote <strong>${r.upvotes || 0}</strong>
               </button>
-              <button class="btn-vote ${myVote === -1 ? 'active-down' : ''}" onclick="app.voteReport('${r.id}', -1)">
+              <button class="btn-vote ${myVote === -1 ? 'active-down' : ''}" onclick="app.voteReport('${rid}', -1)">
                 ▼ Downvote <strong>${r.downvotes || 0}</strong>
               </button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-dark);">
-              ID: #${r.id}
+              ID: #${rid}
             </div>
           </div>
 
           <!-- SEZIONE COMMENTI & PROPOSTE PUNTEGGI -->
           <div class="report-comments-section">
-            <div class="comments-list" id="comments-${r.id}">
+            <div class="comments-list" id="comments-${rid}">
               ${(r.commenti || []).map(c => `
                 <div class="comment-item">
                   <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                     <span class="comment-author">${this.getUserAvatarHtml(c.autore, '16px', '0.85rem')} ${this.escapeHtml(c.autore)}</span>
-                    <span class="comment-date">${c.data}</span>
+                    <span class="comment-date">${this.escapeHtml(c.data)}</span>
                   </div>
                   <div class="comment-text">${this.escapeHtml(c.testo)}</div>
                 </div>
@@ -1971,13 +2254,50 @@ class FantaApp {
               ${(!r.commenti || r.commenti.length === 0) ? '<p class="no-comments">Nessun commento ancora. Sii il primo a commentare o proporre un punteggio diverso!</p>' : ''}
             </div>
             <div class="comment-input-row">
-              <input type="text" class="comment-input" id="commentInput-${r.id}" placeholder="Scrivi un commento o proponi un punteggio..." maxlength="200" onkeypress="if(event.key==='Enter') app.addComment('${r.id}')">
-              <button class="btn-comment-send" onclick="app.addComment('${r.id}')" type="button">💬 Invia</button>
+              <input type="text" class="comment-input" id="commentInput-${rid}" placeholder="Scrivi un commento o proponi un punteggio..." maxlength="200" onkeypress="if(event.key==='Enter') app.addComment('${rid}')">
+              <button class="btn-comment-send" onclick="app.addComment('${rid}')" type="button">💬 Invia</button>
             </div>
           </div>
         </div>
       `;
     }).join('');
+
+    // Il feed si aggiorna in tempo reale: conserva il testo che l'utente sta scrivendo
+    this.renderPreservingInputs(container, html);
+  }
+
+  // Sostituisce l'HTML di un contenitore senza perdere testo digitato e focus degli input
+  renderPreservingInputs(container, html) {
+    const saved = {};
+    container.querySelectorAll('input[id], textarea[id]').forEach(el => {
+      if (el.value !== el.defaultValue) saved[el.id] = el.value;
+    });
+    const active = document.activeElement;
+    const activeId = active && container.contains(active) ? active.id : null;
+    const selStart = activeId && typeof active.selectionStart === 'number' ? active.selectionStart : null;
+
+    container.innerHTML = html;
+
+    const byId = id => container.querySelector(`[id="${(window.CSS && CSS.escape) ? CSS.escape(id) : id}"]`);
+    Object.entries(saved).forEach(([id, value]) => {
+      const el = byId(id);
+      if (el) el.value = value;
+    });
+    if (activeId) {
+      const el = byId(activeId);
+      if (el) {
+        el.focus({ preventScroll: true });
+        if (selStart !== null) { try { el.setSelectionRange(selStart, selStart); } catch (e) {} }
+      }
+    }
+  }
+
+  openReportPhoto(reportId) {
+    const rep = this.findReport(reportId);
+    if (!rep) return;
+    const foto = this.safeImageUrl(rep.foto);
+    if (!foto) return;
+    this.openImageLightbox(foto, rep.titolo, rep.autore);
   }
 
   openImageLightbox(src, title = '', author = '') {
@@ -1985,7 +2305,7 @@ class FantaApp {
     const imgEl = document.getElementById('lightboxImage');
     const capEl = document.getElementById('lightboxCaption');
     if (imgEl) imgEl.src = src;
-    if (capEl) capEl.innerHTML = `<strong>${title}</strong>${author ? ` • di ${author}` : ''}`;
+    if (capEl) capEl.innerHTML = `<strong>${this.escapeHtml(title)}</strong>${author ? ` • di ${this.escapeHtml(author)}` : ''}`;
     this.openModal('imageLightboxModal');
     this.playSound('click');
   }
@@ -2000,65 +2320,48 @@ class FantaApp {
     const testo = input.value.trim();
     if (!testo) return;
 
-    const reports = this.getData('fanta_reports') || [];
-    const rep = reports.find(r => r.id === reportId);
-    if (!rep) return;
+    const rep = this.findReport(reportId);
+    if (!rep) {
+      this.showToast("⚠️ Segnalazione non trovata. Ricarica la pagina e riprova.", "danger");
+      return;
+    }
 
-    if (!Array.isArray(rep.commenti)) rep.commenti = [];
-    rep.commenti.push({
-      id: 'c-' + Date.now(),
+    const now = new Date();
+    const comment = {
+      id: `c-${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
       autore: this.currentUser.username,
       testo,
-      data: new Date().toLocaleDateString('it-IT') + ' ' + new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
-    });
+      data: now.toLocaleDateString('it-IT') + ' ' + now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+    };
 
-    // Scrittura atomica mirata solo ai commenti di questo specifico report su Firebase
-    if (window.fantaDB) {
-      window.fantaDB.ref(`fanta_reports/${reportId}/commenti`).set(rep.commenti)
-        .catch(e => console.warn('Errore salvataggio commento Firebase', e));
-    }
-    localStorage.setItem('_fb_cache_fanta_reports', JSON.stringify(reports));
-    this._prevReportsSnapshot = JSON.parse(JSON.stringify(reports));
+    // Ogni commento è un nodo a sé: due persone che commentano insieme non si sovrascrivono più
+    const ref = this.dbRef(`fanta_reports/${this.safeKey(rep.id)}/commenti/${comment.id}`);
     input.value = '';
-    this.playSound('coin');
-    this.showToast("💬 Commento pubblicato!", "info");
-    this.renderSocialFeed();
+    this.dbWrite(ref && ref.set(comment), "❌ Commento NON inviato! Controlla la connessione e riprova.").then(ok => {
+      if (ok) {
+        this.playSound('coin');
+        this.showToast("💬 Commento pubblicato!", "info");
+      } else {
+        // Restituisce il testo all'utente così non lo perde
+        const again = document.getElementById(`commentInput-${reportId}`);
+        if (again && !again.value) again.value = testo;
+      }
+    });
   }
 
   voteReport(reportId, voteVal) {
     if (!this.currentUser) return;
-    const reports = this.getData('fanta_reports') || [];
-    const rep = reports.find(r => r.id === reportId);
+    const rep = this.findReport(reportId);
     if (!rep) return;
 
-    if (!rep.voters) rep.voters = {};
-    const prevVote = rep.voters[this.currentUser.username] || 0;
+    const user = this.currentUser.username;
+    const prevVote = (rep.voters && rep.voters[user]) || 0;
+    const nextVote = prevVote === voteVal ? null : voteVal; // stesso voto = annulla
 
-    if (prevVote === voteVal) {
-      if (voteVal === 1) rep.upvotes = Math.max(0, (rep.upvotes || 1) - 1);
-      if (voteVal === -1) rep.downvotes = Math.max(0, (rep.downvotes || 1) - 1);
-      delete rep.voters[this.currentUser.username];
-    } else {
-      if (prevVote === 1) rep.upvotes = Math.max(0, (rep.upvotes || 1) - 1);
-      if (prevVote === -1) rep.downvotes = Math.max(0, (rep.downvotes || 1) - 1);
-
-      if (voteVal === 1) rep.upvotes = (rep.upvotes || 0) + 1;
-      if (voteVal === -1) rep.downvotes = (rep.downvotes || 0) + 1;
-
-      rep.voters[this.currentUser.username] = voteVal;
-    }
-
-    // Scrittura atomica mirata solo ai voti di questo specifico report su Firebase
-    if (window.fantaDB) {
-      window.fantaDB.ref(`fanta_reports/${reportId}`).update({
-        voters: rep.voters || {},
-        upvotes: rep.upvotes || 0,
-        downvotes: rep.downvotes || 0
-      }).catch(e => console.warn('Errore salvataggio voto Firebase', e));
-    }
-    localStorage.setItem('_fb_cache_fanta_reports', JSON.stringify(reports));
+    // Si scrive solo il proprio voto; i totali vengono calcolati dai votanti
+    const ref = this.dbRef(`fanta_reports/${this.safeKey(rep.id)}/voters/${user}`);
+    this.dbWrite(ref && ref.set(nextVote));
     this.playSound('click');
-    this.renderSocialFeed();
   }
 
   // --- SECTION: MASTER DASHBOARD & 1-CLICK LIVE SCORING ENGINE ---
@@ -2073,39 +2376,39 @@ class FantaApp {
       if (pendingReports.length === 0) {
         container.innerHTML = `<p style="color: var(--text-muted); font-size: 0.9rem;">Nessuna segnalazione in attesa di approvazione.</p>`;
       } else {
-        container.innerHTML = pendingReports.map(r => `
+        this.renderPreservingInputs(container, pendingReports.map(r => { const rid = this.jsId(r.id); const foto = this.safeImageUrl(r.foto); return `
           <div class="card" style="margin-bottom: 14px; border: 1.5px solid rgba(245, 158, 11, 0.4);">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px;">
               <div>
-                <strong style="color: #fff; font-size: 1.05rem;">${r.titolo}</strong>
+                <strong style="color: #fff; font-size: 1.05rem;">${this.escapeHtml(r.titolo)}</strong>
                 <div style="font-size: 0.78rem; color: var(--text-muted);">
-                  Inviata da <strong>${r.autore}</strong> il ${r.data} • Personaggio/i: <strong>${r.personaggiNomi || r.personaggioNome}</strong>
+                  Inviata da <strong>${this.escapeHtml(r.autore)}</strong> il ${this.escapeHtml(r.data)} • Personaggio/i: <strong>${this.escapeHtml(r.personaggiNomi || r.personaggioNome)}</strong>
                 </div>
               </div>
               <span class="cost-tag" style="color: #34d399; border-color: #34d399;">
-                ${r.punti >= 0 ? '+' + r.punti : r.punti} pt
+                ${Number(r.punti) >= 0 ? '+' + Number(r.punti) : Number(r.punti)} pt
               </span>
             </div>
-            <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 12px;">${r.descrizione}</p>
-            ${r.foto ? `<img src="${r.foto}" style="max-height: 180px; border-radius: 8px; margin-bottom: 12px;" />` : ''}
+            <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 12px;">${this.escapeHtml(r.descrizione)}</p>
+            ${foto ? `<img src="${this.escapeHtml(foto)}" loading="lazy" style="max-height: 180px; border-radius: 8px; margin-bottom: 12px;" />` : ''}
 
             <!-- Modifica Punti Master -->
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px; background: rgba(0,0,0,0.3); padding: 8px 12px; border-radius: 8px;">
               <label style="color: #fbbf24; font-size: 0.82rem; font-weight: 700; white-space: nowrap;">✏️ Modifica Punti Master:</label>
-              <input type="number" id="masterPtEdit-${r.id}" value="${r.punti}" class="form-control" style="width: 100px; padding: 6px 10px; font-weight: 700;">
+              <input type="number" id="masterPtEdit-${rid}" value="${Number(r.punti) || 0}" class="form-control" style="width: 100px; padding: 6px 10px; font-weight: 700;">
               <span style="font-size: 0.75rem; color: var(--text-muted);">(Sovrascrive i pt proposti prima di approvare)</span>
             </div>
 
             <div class="master-action-row">
-              <button class="btn-master-approve" onclick="app.approveReport('${r.id}')">
+              <button class="btn-master-approve" onclick="app.approveReport('${rid}')">
                 ✓ Approva e Assegna Punti Automatici
               </button>
-              <button class="btn-master-reject" onclick="app.rejectReport('${r.id}')">
+              <button class="btn-master-reject" onclick="app.rejectReport('${rid}')">
                 ✕ Rifiuta Segnalazione
               </button>
             </div>
           </div>
-        `).join('');
+        `; }).join(''));
       }
     }
 
@@ -2176,7 +2479,7 @@ class FantaApp {
     const charObj = COLLEGHI.find(c => c.id === charId);
     if (!rule || !charObj) return;
 
-    const teams = this.getData('fanta_teams') || {};
+    const teams = this.cloneTeams();
     const impactedCoaches = [];
 
     Object.entries(teams).forEach(([coachName, team]) => {
@@ -2191,10 +2494,10 @@ class FantaApp {
       }
     });
 
-    this.saveData('fanta_teams', teams);
+    this.commitTeamPoints(teams);
 
     // Notifica automatica negli esiti della home
-    const notices = this.getData('fanta_notices') || [];
+    const notices = [];
     notices.unshift({
       id: 'notice-halloween-event-' + Date.now(),
       tipo: 'RISULTATO SEGNALAZIONE',
@@ -2204,7 +2507,7 @@ class FantaApp {
       data: new Date().toLocaleDateString('it-IT'),
       testo: `Il Master ha convalidato "${rule.nome}" (${rule.desc}) per ${charObj.nome}. ${rule.pt >= 0 ? '+' : ''}${rule.pt} pt assegnati a tutte le squadre che lo schierano (${impactedCoaches.length > 0 ? impactedCoaches.join(', ') : 'Nessuna squadra'}).`
     });
-    this.saveData('fanta_notices', notices);
+    this.dbPrependToList('fanta_notices', notices[0]);
 
     this.playSound(rule.pt >= 0 ? 'success' : 'glitch');
     this.showToast(`🎃 Evento assegnato a ${charObj.nome} (${rule.pt >= 0 ? '+' : ''}${rule.pt} pt)! Squadre coinvolte: ${impactedCoaches.length > 0 ? impactedCoaches.join(', ') : 'Nessuna'}`, 'success');
@@ -2224,7 +2527,7 @@ class FantaApp {
     const rule = allRules.find(r => r.id === ruleId);
     if (!rule) return;
 
-    const teams = this.getData('fanta_teams') || {};
+    const teams = this.cloneTeams();
     const impactedCoachesSet = new Set();
     const colleagueNames = [];
 
@@ -2246,10 +2549,10 @@ class FantaApp {
       });
     });
 
-    this.saveData('fanta_teams', teams);
+    this.commitTeamPoints(teams);
 
     const impactedCoaches = Array.from(impactedCoachesSet);
-    const notices = this.getData('fanta_notices') || [];
+    const notices = [];
     notices.unshift({
       id: 'notice-halloween-multi-' + Date.now(),
       tipo: 'RISULTATO SEGNALAZIONE',
@@ -2259,7 +2562,7 @@ class FantaApp {
       data: new Date().toLocaleDateString('it-IT'),
       testo: `Il Master ha convalidato "${rule.nome}" per: ${colleagueNames.join(', ')}. ${rule.pt >= 0 ? '+' : ''}${rule.pt} pt assegnati a tutte le squadre che li schierano (${impactedCoaches.length > 0 ? impactedCoaches.join(', ') : 'Nessuna squadra'}).`
     });
-    this.saveData('fanta_notices', notices);
+    this.dbPrependToList('fanta_notices', notices[0]);
 
     this.playSound(rule.pt >= 0 ? 'success' : 'glitch');
     this.showToast(`🎃 Bonus/Malus '${rule.nome}' assegnato a ${colleagueNames.length} colleghi!`, 'success');
@@ -2273,7 +2576,7 @@ class FantaApp {
       return;
     }
 
-    const teams = this.getData('fanta_teams') || {};
+    const teams = this.cloneTeams();
     const selectedCoaches = [...this.halloweenThrillerSelectedCoaches];
 
     selectedCoaches.forEach(coachName => {
@@ -2288,9 +2591,9 @@ class FantaApp {
       });
     });
 
-    this.saveData('fanta_teams', teams);
+    this.commitTeamPoints(teams);
 
-    const notices = this.getData('fanta_notices') || [];
+    const notices = [];
     notices.unshift({
       id: 'notice-halloween-thriller-' + Date.now(),
       tipo: 'RISULTATO SEGNALAZIONE',
@@ -2300,8 +2603,7 @@ class FantaApp {
       data: new Date().toLocaleDateString('it-IT'),
       testo: `La serata al Madween è iniziata con Thriller di Michael Jackson! Il Master ha accreditato +100 pt direttamente nelle squadre dei presenti: ${selectedCoaches.join(', ')}.`
     });
-    this.saveData('fanta_notices', notices);
-    this._prevNoticesSnapshot = JSON.parse(JSON.stringify(notices));
+    this.dbPrependToList('fanta_notices', notices[0]);
 
     this.playSound('success');
     this.showToast(`🧟 Thriller Michael Jackson convalidato! +100 pt accreditati alle squadre di: ${selectedCoaches.join(', ')}`, 'bonus');
@@ -2633,7 +2935,7 @@ class FantaApp {
     const charObj = allCharacters.find(c => c.id === charId);
     if (!charObj) return;
 
-    const teams = this.getData('fanta_teams') || {};
+    const teams = this.cloneTeams();
     const impactedCoaches = [];
 
     Object.entries(teams).forEach(([coachName, team]) => {
@@ -2653,7 +2955,7 @@ class FantaApp {
       }
     });
 
-    this.saveData('fanta_teams', teams);
+    this.commitTeamPoints(teams);
     this.playSound(event.pt >= 0 ? 'coin' : 'glitch');
 
     if (impactedCoaches.length > 0) {
@@ -2689,46 +2991,47 @@ class FantaApp {
 
     const teams = this.getData('fanta_teams') || {};
     if (teams[coachName]) {
-      teams[coachName].confirmed = false;
-      this.saveData('fanta_teams', teams);
-      this.playSound('click');
-      this.showToast(`🔓 Squadra di ${coachName} sbloccata! L'allenatore può ora effettuare le modifiche richieste.`, 'info');
-      this.render();
+      const ref = this.dbRef(`fanta_teams/${coachName}/confirmed`);
+      this.dbWrite(ref && ref.set(false)).then(ok => {
+        if (!ok) return;
+        this.playSound('click');
+        this.showToast(`🔓 Squadra di ${coachName} sbloccata! L'allenatore può ora effettuare le modifiche richieste.`, 'info');
+        this.render();
+      });
     }
   }
 
   approveReport(reportId) {
     if (!this.currentUser || this.currentUser.role !== 'master') return;
 
-    const reports = this.getData('fanta_reports') || [];
-    const rep = reports.find(r => r.id === reportId);
-    if (!rep) return;
+    const found = this.findReport(reportId);
+    if (!found) return;
+    const rep = { ...found };
+
+    // Una nuova approvazione accredita di nuovo i punti: chiedi conferma per evitare doppi accrediti
+    if (found.stato === 'approvata' && !confirm(`⚠️ Questa segnalazione è già stata approvata.\nRiconvalidandola i punti verranno accreditati UNA SECONDA VOLTA alle squadre.\n\nVuoi continuare?`)) {
+      return;
+    }
 
     // Lettura eventuale punteggio modificato dal Master (da Bacheca Social o Pannello Master)
-    const editInputs = document.querySelectorAll(`[id="masterPtEdit-${reportId}"]`);
-    editInputs.forEach(inp => {
-      if (inp && inp.value !== '') {
-        const parsed = parseInt(inp.value, 10);
-        if (!isNaN(parsed)) rep.punti = parsed;
-      }
-    });
+    // (lo stesso campo esiste sia in Bacheca che nel Pannello: vale quello effettivamente modificato)
+    const editInputs = Array.from(document.querySelectorAll(`[id="masterPtEdit-${this.jsId(rep.id)}"]`));
+    const edited = editInputs.find(inp => inp.value !== '' && inp.value !== inp.defaultValue) || editInputs.find(inp => inp.value !== '');
+    if (edited) {
+      const parsed = parseInt(edited.value, 10);
+      if (!isNaN(parsed)) rep.punti = parsed;
+    }
 
     rep.stato = 'approvata';
-    if (window.fantaDB) {
-      window.fantaDB.ref(`fanta_reports/${reportId}`).update({
-        stato: 'approvata',
-        punti: rep.punti
-      }).catch(e => console.warn('Errore approvazione Firebase', e));
-    }
-    localStorage.setItem('_fb_cache_fanta_reports', JSON.stringify(reports));
-    this._prevReportsSnapshot = JSON.parse(JSON.stringify(reports));
+    const repRef = this.dbRef(`fanta_reports/${this.safeKey(rep.id)}`);
+    this.dbWrite(repRef && repRef.update({ stato: 'approvata', punti: rep.punti }));
 
     // Supporto sia singolo personaggio che multi-personaggi
     const targetCharIds = Array.isArray(rep.personaggiIds) && rep.personaggiIds.length > 0
       ? rep.personaggiIds
       : [rep.personaggioId].filter(Boolean);
 
-    const teams = this.getData('fanta_teams') || {};
+    const teams = this.cloneTeams();
     const impactedCoaches = [];
 
     Object.entries(teams).forEach(([coachName, team]) => {
@@ -2749,10 +3052,10 @@ class FantaApp {
       }
     });
 
-    this.saveData('fanta_teams', teams);
+    this.commitTeamPoints(teams);
 
     // Auto-pubblicazione avviso ufficiale in Home
-    const notices = this.getData('fanta_notices') || [];
+    const notices = [];
     notices.unshift({
       id: 'notice-approved-' + Date.now(),
       tipo: 'RISULTATO SEGNALAZIONE',
@@ -2762,8 +3065,7 @@ class FantaApp {
       data: new Date().toLocaleDateString('it-IT'),
       testo: `Il Master ha approvato: "${rep.titolo}" (${rep.punti >= 0 ? '+' : ''}${rep.punti} pt). Punti accreditati alle squadre con: ${rep.personaggiNomi || rep.personaggioNome}.`
     });
-    this.saveData('fanta_notices', notices);
-    this._prevNoticesSnapshot = JSON.parse(JSON.stringify(notices));
+    this.dbPrependToList('fanta_notices', notices[0]);
 
     this.playSound('success');
     this.showToast(`✅ Segnalazione approvata! Punti accreditati a: ${impactedCoaches.length > 0 ? impactedCoaches.join(', ') : 'Nessuna squadra ha questo personaggio'}`, 'success');
@@ -2774,21 +3076,15 @@ class FantaApp {
   rejectReport(reportId) {
     if (!this.currentUser || this.currentUser.role !== 'master') return;
 
-    const reports = this.getData('fanta_reports') || [];
-    const rep = reports.find(r => r.id === reportId);
-    if (!rep) return;
+    const found = this.findReport(reportId);
+    if (!found) return;
+    const rep = { ...found, stato: 'rifiutata' };
 
-    rep.stato = 'rifiutata';
-    if (window.fantaDB) {
-      window.fantaDB.ref(`fanta_reports/${reportId}`).update({
-        stato: 'rifiutata'
-      }).catch(e => console.warn('Errore rifiuto Firebase', e));
-    }
-    localStorage.setItem('_fb_cache_fanta_reports', JSON.stringify(reports));
-    this._prevReportsSnapshot = JSON.parse(JSON.stringify(reports));
+    const repRef = this.dbRef(`fanta_reports/${this.safeKey(rep.id)}`);
+    this.dbWrite(repRef && repRef.update({ stato: 'rifiutata' }));
 
     // Auto-pubblicazione avviso ufficiale in Home
-    const notices = this.getData('fanta_notices') || [];
+    const notices = [];
     notices.unshift({
       id: 'notice-rejected-' + Date.now(),
       tipo: 'RISULTATO SEGNALAZIONE',
@@ -2798,8 +3094,7 @@ class FantaApp {
       data: new Date().toLocaleDateString('it-IT'),
       testo: `Il Master ha esaminato e non convalidato: "${rep.titolo}". Nessun punto assegnato.`
     });
-    this.saveData('fanta_notices', notices);
-    this._prevNoticesSnapshot = JSON.parse(JSON.stringify(notices));
+    this.dbPrependToList('fanta_notices', notices[0]);
 
     this.playSound('click');
     this.showToast(`Segnalazione #${reportId} rifiutata.`, 'info');
@@ -2924,6 +3219,11 @@ class FantaApp {
         const punti = parseInt(document.getElementById('reportPuntiInput').value, 10) || 20;
         const fotoUrlInput = document.getElementById('reportFotoUrlInput');
         const fotoUrl = fotoUrlInput ? fotoUrlInput.value.trim() : '';
+        if (this._submittingReport) return; // evita doppi invii
+        if (fotoUrl && !this.reportUploadedPhoto && !this.safeImageUrl(fotoUrl)) {
+          this.showToast("⚠️ Il link della foto non è valido (deve iniziare con https://).", "danger");
+          return;
+        }
         const fotoFinal = this.reportUploadedPhoto || fotoUrl || null;
 
         if (!this._selectedReportCharIds || this._selectedReportCharIds.length === 0) {
@@ -2941,7 +3241,6 @@ class FantaApp {
         const joinedNames = selectedObjs.map(c => c.nome).join(', ');
         const firstId = this._selectedReportCharIds[0];
 
-        const reports = this.getData('fanta_reports') || [];
         const newRep = {
           id: 'rep-' + Date.now(),
           titolo,
@@ -2958,26 +3257,27 @@ class FantaApp {
           stato: 'in_attesa',
           upvotes: 1,
           downvotes: 0,
-          voters: { [this.currentUser.username]: 1 },
-          commenti: []
+          voters: { [this.currentUser.username]: 1 }
         };
 
-        reports.unshift(newRep);
-        // Scrittura atomica del nuovo report su Firebase (nessun rischio di sovrascrittura altri report)
-        if (window.fantaDB) {
-          window.fantaDB.ref(`fanta_reports/${newRep.id}`).set(newRep)
-            .catch(e => console.warn('Errore creazione report Firebase', e));
-        }
-        localStorage.setItem('_fb_cache_fanta_reports', JSON.stringify(reports));
-        this._prevReportsSnapshot = JSON.parse(JSON.stringify(reports));
-
-        this.playSound('success');
-        this.closeAllModals();
-        form.reset();
-        this.removeReportPhotoUpload();
-        this._selectedReportCharIds = [];
-        this.showToast("🚀 Segnalazione inviata con successo! In attesa di approvazione Master.", "success");
-        this.switchTab('social');
+        // Scrittura atomica del solo nuovo report: la conferma arriva solo quando Firebase lo ha salvato
+        const submitBtn = form.querySelector('[type="submit"]');
+        const submitHtml = submitBtn ? submitBtn.innerHTML : '';
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.innerHTML = '⏳ Invio in corso...'; }
+        this._submittingReport = true;
+        const ref = this.dbRef(`fanta_reports/${newRep.id}`);
+        this.dbWrite(ref && ref.set(newRep), "❌ Segnalazione NON inviata! Controlla la connessione e riprova (i dati inseriti sono ancora nel modulo).").then(ok => {
+          this._submittingReport = false;
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = submitHtml; }
+          if (!ok) return;
+          this.playSound('success');
+          this.closeAllModals();
+          form.reset();
+          this.removeReportPhotoUpload();
+          this._selectedReportCharIds = [];
+          this.showToast("🚀 Segnalazione inviata con successo! In attesa di approvazione Master.", "success");
+          this.switchTab('social');
+        });
       });
     }
   }
@@ -3046,14 +3346,27 @@ class FantaApp {
   // ============================================================
   initPwa() {
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').then(reg => {
+      const register = () => {
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
           console.log('[PWA] Service Worker registrato con successo:', reg.scope);
+          reg.update().catch(() => {});
         }).catch(err => {
           console.warn('[PWA] Registrazione Service Worker non riuscita:', err);
         });
+      };
+      if (document.readyState === 'complete') register();
+      else window.addEventListener('load', register);
+
+      // Click su una notifica con l'app già aperta: il Service Worker chiede di aprire la sezione giusta
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        const data = event.data || {};
+        if (data.type === 'open-tab' && data.tab) this.openTabFromLink(data.tab);
       });
     }
+
+    // Apertura da notifica/link con #sezione (es. index.html#social)
+    window.addEventListener('hashchange', () => this.openTabFromLink(location.hash.replace('#', '')));
+    if (location.hash) setTimeout(() => this.openTabFromLink(location.hash.replace('#', '')), 600);
 
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
@@ -3082,6 +3395,12 @@ class FantaApp {
     } else {
       this.openModal('pwaInstallModal');
     }
+  }
+
+  openTabFromLink(tab) {
+    const valid = ['home', 'squadra', 'regolamento', 'secret', 'personaggi', 'soffiate', 'master', 'classifica', 'social', 'evento'];
+    if (!tab || !valid.includes(tab) || !this.currentUser) return;
+    if (this.currentTab !== tab) this.switchTab(tab);
   }
 
   updateNotificationButtonState() {
@@ -3166,157 +3485,141 @@ class FantaApp {
       body,
       tag: tag || 'fanta-notif-' + Date.now(),
       renotify: true,
+      icon: './icons/icon-192.png',
+      badge: './icons/icon-192.png',
       data: { url }
     };
 
-    // Su smartphone (iOS PWA e Android Chrome) showNotification DEVE essere chiamato dal ServiceWorkerRegistration
+    const fallback = () => {
+      try { new Notification(title, options); } catch (e) { console.warn('[Notifiche] Impossibile mostrare la notifica', e); }
+    };
+
+    // Su smartphone (Android Chrome, iPhone con app installata) la notifica DEVE passare dal Service Worker.
+    // Prima si usava serviceWorker.ready, che senza sw.js restava in attesa per sempre: nessuna notifica partiva.
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.ready.then(reg => {
-        return reg.showNotification(title, options);
+      navigator.serviceWorker.getRegistration().then(reg => {
+        if (reg) return reg.showNotification(title, options);
+        fallback();
       }).catch(err => {
         console.warn('[Push Notification SW error]', err);
-        try { new Notification(title, options); } catch (e) {}
+        fallback();
       });
     } else {
-      try { new Notification(title, options); } catch (e) {}
+      fallback();
     }
   }
 
   handleFirebaseRealtimeNotification(key, val) {
     if (!val) return;
-
-    // Helper: normalizza qualsiasi struttura dati (array o dizionario Firebase) in un array pulito
-    const toArray = (data) => {
-      if (!data) return [];
-      if (Array.isArray(data)) return data.filter(Boolean);
-      if (typeof data === 'object') return Object.values(data).filter(Boolean);
-      return [];
-    };
+    const esc = (t) => this.escapeHtml(t);
+    const me = this.currentUser ? this.currentUser.username : null;
+    const isMaster = !!(this.currentUser && this.currentUser.role === 'master');
 
     if (key === 'fanta_reports') {
-      const currentList = toArray(val);
+      const currentList = this.toList(val);
       if (!this._prevReportsSnapshot) {
         this._prevReportsSnapshot = currentList;
         return;
       }
-      const prevList = toArray(this._prevReportsSnapshot);
+      const prevById = new Map(this._prevReportsSnapshot.map(r => [r.id, r]));
 
-      // 1. Nuove segnalazioni aggiunte da altri coach
       currentList.forEach(rep => {
         if (!rep || !rep.id) return;
-        const exists = prevList.some(prev => prev && prev.id === rep.id);
-        if (!exists) {
-          if (rep.autore !== this.currentUser?.username) {
+        const old = prevById.get(rep.id);
+
+        // 1. Nuove segnalazioni pubblicate da altri
+        if (!old) {
+          if (rep.autore !== me) {
             this.sendSystemNotification(
               "📸 Nuova Segnalazione!",
               `${rep.autore} ha pubblicato: "${rep.titolo}" (${rep.personaggiNomi || rep.personaggioNome || 'Personaggio'})`,
               "./index.html#social",
               "rep-" + rep.id
             );
-            this.showToast(`📸 Nuova segnalazione pubblicata da <b>${rep.autore}</b>: ${rep.titolo}`, 'info');
+            this.showToast(`📸 Nuova segnalazione pubblicata da <b>${esc(rep.autore)}</b>: ${esc(rep.titolo)}`, 'info');
             this.playSound('coin');
           }
-        }
-      });
-
-      // 2. Modifiche di stato (approvata dal Master - esclusi i rifiuti su richiesta utente)
-      currentList.forEach(rep => {
-        if (!rep || !rep.id) return;
-        const old = prevList.find(prev => prev && prev.id === rep.id);
-        if (old && old.stato !== rep.stato) {
-          if (rep.stato === 'approvata') {
-            this.sendSystemNotification(
-              "🎉 Segnalazione Approvata!",
-              `Il Master ha approvato: "${rep.titolo}" (+${rep.punti}pt)`,
-              "./index.html#social",
-              "rep-status-" + rep.id
-            );
-            this.showToast(`🎉 Segnalazione convalidata dal Master: <b>${rep.titolo}</b> (+${rep.punti}pt)`, 'success');
-            this.playSound('bonus');
-          }
+          return;
         }
 
-        // 3. Nuovi commenti su una segnalazione
-        if (old) {
-          const oldCommenti = toArray(old.commenti);
-          const currentCommenti = toArray(rep.commenti);
-          if (currentCommenti.length > oldCommenti.length) {
-            const newComments = currentCommenti.slice(oldCommenti.length);
-            newComments.forEach(comm => {
-              if (comm && comm.autore !== this.currentUser?.username) {
-                this.sendSystemNotification(
-                  "💬 Nuovo Commento!",
-                  `${comm.autore} su "${rep.titolo}": "${comm.testo}"`,
-                  "./index.html#social",
-                  "comment-" + (comm.id || Date.now())
-                );
-                this.showToast(`💬 Nuovo commento di <b>${comm.autore}</b> su "${rep.titolo}"`, 'info');
-                this.playSound('click');
-              }
-            });
-          }
+        // 2. Segnalazione approvata dal Master (nessuna notifica per i rifiuti, come richiesto dal Master)
+        if (old.stato !== rep.stato && rep.stato === 'approvata' && !isMaster) {
+          this.sendSystemNotification(
+            "🎉 Segnalazione Approvata!",
+            `Il Master ha approvato: "${rep.titolo}" (${Number(rep.punti) >= 0 ? '+' : ''}${rep.punti}pt)`,
+            "./index.html#social",
+            "rep-status-" + rep.id
+          );
+          this.showToast(`🎉 Segnalazione convalidata dal Master: <b>${esc(rep.titolo)}</b> (${Number(rep.punti) >= 0 ? '+' : ''}${esc(rep.punti)}pt)`, 'success');
+          this.playSound('success');
         }
+
+        // 3. Nuovi commenti (confronto per id, non per numero: nessun commento perso o duplicato)
+        const oldIds = new Set(this.normalizeComments(old.commenti).map(c => c.id || `${c.autore}|${c.data}|${c.testo}`));
+        this.normalizeComments(rep.commenti).forEach(comm => {
+          const cid = comm.id || `${comm.autore}|${comm.data}|${comm.testo}`;
+          if (oldIds.has(cid) || comm.autore === me) return;
+          this.sendSystemNotification(
+            "💬 Nuovo Commento!",
+            `${comm.autore} su "${rep.titolo}": "${comm.testo}"`,
+            "./index.html#social",
+            "comment-" + cid
+          );
+          this.showToast(`💬 Nuovo commento di <b>${esc(comm.autore)}</b> su "${esc(rep.titolo)}"`, 'info');
+          this.playSound('click');
+        });
       });
 
       this._prevReportsSnapshot = currentList;
     }
 
     if (key === 'fanta_notices') {
-      const currentList = toArray(val);
+      const currentList = this.toList(val);
       if (!this._prevNoticesSnapshot) {
         this._prevNoticesSnapshot = currentList;
         return;
       }
-      const prevList = toArray(this._prevNoticesSnapshot);
-
+      const prevIds = new Set(this._prevNoticesSnapshot.map(n => n && n.id));
       currentList.forEach(notice => {
-        if (!notice || !notice.id) return;
-        const exists = prevList.some(prev => prev && prev.id === notice.id);
-        if (!exists) {
-          // Notifica avvisi diretti del Master (escludendo gli esiti automatici già notificati sopra)
-          if (notice.tipo !== 'RISULTATO SEGNALAZIONE') {
-            this.sendSystemNotification(
-              "📢 Avviso del Master!",
-              `${notice.titolo}: ${notice.testo}`,
-              "./index.html#home",
-              "notice-" + notice.id
-            );
-            this.showToast(`📢 Nuovo avviso in Home: <b>${notice.titolo}</b>`, 'info');
-            this.playSound('coin');
-          }
+        if (!notice || !notice.id || prevIds.has(notice.id)) return;
+        // Avvisi diretti del Master (gli esiti automatici sono già notificati sopra); il Master non notifica se stesso
+        if (notice.tipo !== 'RISULTATO SEGNALAZIONE' && !isMaster) {
+          this.sendSystemNotification(
+            "📢 Avviso del Master!",
+            `${notice.titolo}: ${notice.testo}`,
+            "./index.html#home",
+            "notice-" + notice.id
+          );
+          this.showToast(`📢 Nuovo avviso in Home: <b>${esc(notice.titolo)}</b>`, 'info');
+          this.playSound('coin');
         }
       });
       this._prevNoticesSnapshot = currentList;
+      if (this._appReady) setTimeout(() => this.checkAndShowNewNotices(), 300);
     }
 
     if (key === 'fanta_tips') {
-      const currentList = toArray(val);
+      const currentList = this.toList(val);
       if (!this._prevTipsSnapshot) {
         this._prevTipsSnapshot = currentList;
         return;
       }
-      const prevList = toArray(this._prevTipsSnapshot);
-
+      const prevIds = new Set(this._prevTipsSnapshot.map(t => t && t.id));
       currentList.forEach(tip => {
-        if (!tip || !tip.id) return;
-        const exists = prevList.some(prev => prev && prev.id === tip.id);
-        if (!exists) {
-          // Notifica SOLO a chi ha Martina in squadra (Masi, Mar) oppure Master
-          const teams = this.getData('fanta_teams') || {};
-          const myTeam = this.currentUser ? teams[this.currentUser.username] : null;
-          const hasMartina = myTeam && myTeam.confirmed && myTeam.collega === 'collega-martina';
-          const isMaster = this.currentUser && this.currentUser.role === 'master';
-
-          if (hasMartina || isMaster) {
-            this.sendSystemNotification(
-              "👑 Nuova Soffiata del Master!",
-              `Nuovo suggerimento segreto per chi ha Martina in squadra: "${tip.titolo}"`,
-              "./index.html#soffiate",
-              "tip-" + tip.id
-            );
-            this.showToast(`👑 Nuova Soffiata del Master: <b>${tip.titolo}</b>`, 'bonus');
-            this.playSound('bonus');
-          }
+        if (!tip || !tip.id || prevIds.has(tip.id)) return;
+        // Notifica SOLO a chi ha Martina in squadra (il Master non notifica se stesso)
+        const teams = this.getData('fanta_teams') || {};
+        const myTeam = me ? teams[me] : null;
+        const hasMartina = myTeam && myTeam.confirmed && myTeam.collega === 'collega-martina';
+        if (hasMartina && !isMaster) {
+          this.sendSystemNotification(
+            "👑 Nuova Soffiata del Master!",
+            `Nuovo suggerimento segreto per chi ha Martina in squadra: "${tip.titolo}"`,
+            "./index.html#soffiate",
+            "tip-" + tip.id
+          );
+          this.showToast(`👑 Nuova Soffiata del Master: <b>${esc(tip.titolo)}</b>`, 'bonus');
+          this.playSound('success');
         }
       });
       this._prevTipsSnapshot = currentList;
@@ -3426,7 +3729,7 @@ class FantaApp {
         const charObj = allChars.find(c => c.id === charId);
         if (!charObj) return;
 
-        const teams = this.getData('fanta_teams') || {};
+        const teams = this.cloneTeams();
         const impactedCoaches = [];
 
         Object.entries(teams).forEach(([coachName, team]) => {
@@ -3445,10 +3748,10 @@ class FantaApp {
           }
         });
 
-        this.saveData('fanta_teams', teams);
+        this.commitTeamPoints(teams);
 
         // Pubblica automaticamente avviso in Home (senza passare dalla bacheca)
-        const notices = this.getData('fanta_notices') || [];
+        const notices = [];
         notices.unshift({
           id: 'notice-direct-' + Date.now(),
           tipo: punti >= 0 ? 'IMPREVISTO SETTIMANALE' : 'MALUS UFFICIALE',
@@ -3458,8 +3761,7 @@ class FantaApp {
           data: new Date().toLocaleDateString('it-IT'),
           testo: `${desc} — ${punti >= 0 ? '+' : ''}${punti} pt accreditati a tutte le squadre che schierano ${charObj.nome}.`
         });
-        this.saveData('fanta_notices', notices);
-        this._prevNoticesSnapshot = JSON.parse(JSON.stringify(notices));
+        this.dbPrependToList('fanta_notices', notices[0]);
 
         this.playSound(punti >= 0 ? 'success' : 'glitch');
         form.reset();
@@ -3484,7 +3786,7 @@ class FantaApp {
         if (tipo.includes('IMPREVISTO')) icona = '⚡';
         if (tipo.includes('LORE')) icona = '👁️';
 
-        const notices = this.getData('fanta_notices') || [];
+        const notices = [];
         notices.unshift({
           id: 'notice-' + Date.now(),
           tipo,
@@ -3495,8 +3797,7 @@ class FantaApp {
           testo
         });
 
-        this.saveData('fanta_notices', notices);
-        this._prevNoticesSnapshot = JSON.parse(JSON.stringify(notices));
+        this.dbPrependToList('fanta_notices', notices[0]);
         this.playSound('success');
         this.showToast("📢 Avviso pubblicato in Home!", "success");
         form.reset();
@@ -3515,7 +3816,7 @@ class FantaApp {
         const titolo = document.getElementById('tipTitoloInput').value.trim();
         const testo = document.getElementById('tipTestoInput').value.trim();
 
-        const tips = this.getData('fanta_tips') || [];
+        const tips = [];
         tips.unshift({
           id: Date.now(),
           titolo,
@@ -3523,8 +3824,7 @@ class FantaApp {
           testo
         });
 
-        this.saveData('fanta_tips', tips);
-        this._prevTipsSnapshot = JSON.parse(JSON.stringify(tips));
+        this.dbPrependToList('fanta_tips', tips[0]);
         this.playSound('success');
         this.showToast("👑 Soffiata Master aggiunta!", "success");
         form.reset();
@@ -3551,7 +3851,7 @@ class FantaApp {
         const pts = parseInt(document.getElementById('manualPointsInput').value, 10);
         const motivo = document.getElementById('manualMotivoInput').value.trim();
 
-        const teams = this.getData('fanta_teams') || {};
+        const teams = this.cloneTeams();
         if (!teams[coach]) {
           teams[coach] = { confirmed: false, puntiBase: 0, puntiStorico: [] };
         }
@@ -3563,7 +3863,7 @@ class FantaApp {
           pt: pts
         });
 
-        this.saveData('fanta_teams', teams);
+        this.commitTeamPoints(teams);
         this.playSound('success');
         this.showToast(`Punti assegnati a ${coach} (${pts >= 0 ? '+' : ''}${pts} pt)`, 'success');
         form.reset();
@@ -3580,10 +3880,9 @@ class FantaApp {
 
   saveUserProfile(partial) {
     if (!this.currentUser) return;
-    const profiles = this.getData('fanta_profiles') || {};
-    const cur = profiles[this.currentUser.username] || {};
-    profiles[this.currentUser.username] = { ...cur, ...partial };
-    this.saveData('fanta_profiles', profiles);
+    // Aggiorna solo il profilo dell'utente (prima veniva riscritto il nodo di TUTTI i profili)
+    const ref = this.dbRef(`fanta_profiles/${this.currentUser.username}`);
+    return this.dbWrite(ref && ref.update(partial));
   }
 
   getUserAvatarHtml(username, size = '28px', fontSize = '1.3rem') {
@@ -3592,15 +3891,16 @@ class FantaApp {
     const u = users.find(x => x.username === username);
     const defaultAvatar = u?.avatar || '👤';
 
-    if (prof.avatarPhoto) {
-      return `<img src="${prof.avatarPhoto}" alt="${this.escapeHtml(username)}" style="width:${size};height:${size};border-radius:50%;object-fit:cover;vertical-align:middle;display:inline-block;border:1.5px solid var(--primary);box-shadow:0 0 6px var(--primary-glow);" />`;
+    if (this.safeImageUrl(prof.avatarPhoto)) {
+      return `<img src="${this.escapeHtml(this.safeImageUrl(prof.avatarPhoto))}" alt="${this.escapeHtml(username)}" style="width:${size};height:${size};border-radius:50%;object-fit:cover;vertical-align:middle;display:inline-block;border:1.5px solid var(--primary);box-shadow:0 0 6px var(--primary-glow);" />`;
     }
 
     const emoji = prof.avatarEmoji || defaultAvatar;
-    return `<span style="font-size:${fontSize};vertical-align:middle;display:inline-flex;align-items:center;justify-content:center;line-height:1;">${emoji}</span>`;
+    return `<span style="font-size:${fontSize};vertical-align:middle;display:inline-flex;align-items:center;justify-content:center;line-height:1;">${this.escapeHtml(emoji)}</span>`;
   }
 
   applyUserPalette(username) {
+    if (window.FantaTheme) window.FantaTheme.syncFromProfile(this.getUserProfile(username));
     const prof = this.getUserProfile(username);
     const paletteId = prof.paletteId || 'default';
     const palettes = typeof COLOR_PALETTES !== 'undefined' ? COLOR_PALETTES : [];
@@ -3712,8 +4012,8 @@ class FantaApp {
     const palettes = typeof COLOR_PALETTES !== 'undefined' ? COLOR_PALETTES : [];
     const quickEmojis = ['👑', '🎨', '🎭', '🦊', '🐱', '☕', '🍷', '⚽', '🚀', '💎', '🌸', '⚡', '🕶️', '🎀', '📚'];
 
-    const avatarPreviewHtml = prof.avatarPhoto
-      ? `<img src="${prof.avatarPhoto}" alt="Avatar" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`
+    const avatarPreviewHtml = this.safeImageUrl(prof.avatarPhoto)
+      ? `<img src="${this.escapeHtml(this.safeImageUrl(prof.avatarPhoto))}" alt="Avatar" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`
       : `<span style="font-size:2.8rem;">${prof.avatarEmoji || this.currentUser.avatar || '👤'}</span>`;
 
     container.innerHTML = `
@@ -3791,6 +4091,6 @@ class FantaApp {
 // Global instance initiation
 let app = null;
 window.addEventListener('DOMContentLoaded', () => {
-  app = new FantaApp();
+  app = new (window.FantaAppClass || FantaApp)();
   window.app = app;
 });

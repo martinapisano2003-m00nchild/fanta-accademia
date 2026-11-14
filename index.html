@@ -5,18 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Fanta-Accademia 2026</title>
   <meta name="description" content="Il gioco goliardico definitivo sulla vita universitaria e accademica. Schiera i tuoi docenti e colleghi preferiti, accumula CFA e scala la classifica!">
+  <script src="theme.js?v=20261114b"></script><script>FantaTheme.ensurePage('default')</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="styles.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220%22%22><text y=%2226%22 font-size=%2226%22>🏛️</text></svg>">
+  <link rel="stylesheet" href="styles.css?v=20261114b">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><text y=%2226%22 font-size=%2226%22>🏛️</text></svg>">
 
   <!-- PWA & Mobile App Support -->
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0c0919">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="FantaAccademia">
-  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2222%22 fill=%22%230c0919%22/><text x=%2250%%22 y=%2255%%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 font-size=%2265%22>🏛️</text></svg>">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 </head>
 <body>
 
@@ -113,6 +115,11 @@
         <span class="drawer-item-icon">🎨</span>
         <span class="drawer-item-label">Profilo & Personalizzazione</span>
         <span class="drawer-badge-pill" style="background: rgba(139, 92, 246, 0.2); border-color: var(--primary); color: var(--primary-light);">Tema</span>
+      </button>
+
+      <button type="button" class="drawer-nav-item" id="drawerThemeItem" onclick="FantaTheme.openPicker(); app.closeDrawer();">
+        <span class="drawer-item-icon">🎭</span>
+        <span class="drawer-item-label">Tema</span>
       </button>
 
       <!-- 8. Esci (Spostato qui) -->
@@ -467,7 +474,7 @@
       </div>
 
       <h3 style="color: #fff; font-size: 1.25rem; font-weight: 800; margin-bottom: 14px;">
-        D. Eventi Specifici dei 20 Docenti
+        C. Eventi Specifici dei 20 Docenti
       </h3>
       <div id="regolamentoDocentiSpecifici" class="grid-2"></div>
     </section>
@@ -881,6 +888,10 @@
         </ol>
       </div>
 
+      <p style="color: var(--text-muted); font-size: 0.8rem; line-height: 1.5; margin: -6px 0 18px 0;">
+        ℹ️ Le notifiche arrivano mentre l'app è aperta o in uso in sottofondo. Se l'app viene chiusa del tutto, gli aggiornamenti persi compaiono alla riapertura.
+      </p>
+
       <div style="text-align: center;">
         <button type="button" class="btn-confirm-squad" style="width: auto; padding: 10px 28px; margin: 0 auto;" onclick="app.closeAllModals()">
           Perfetto, Ho Capito!
@@ -888,6 +899,8 @@
       </div>
     </div>
   </div>
+
+  <div id="themeModal" class="modal-overlay"><div class="modal-content" style="max-width:540px"><button class="modal-close-btn" data-close-modal>✕</button><div id="themeModalBody"></div></div></div>
 
   <!-- ============================================================
        MODAL: VISUALIZZATORE FOTO A TUTTO SCHERMO (LIGHTBOX SOCIAL)
@@ -952,7 +965,7 @@
   </script>
 
   <!-- SCRIPTS -->
-  <script src="data.js"></script>
-  <script src="app.js"></script>
+  <script src="data.js?v=20261114b"></script>
+  <script src="app.js?v=20261114b"></script>
 </body>
 </html>
