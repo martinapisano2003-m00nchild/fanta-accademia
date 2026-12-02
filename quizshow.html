@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
   <link rel="stylesheet" href="quizshow/quizshow.css?v=20261114f">
   <link rel="stylesheet" href="quizshow/notturno.css?v=20261114b">
+  <link rel="stylesheet" href="quizshow/christmas.css?v=20261202a">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><text y=%2226%22 font-size=%2226%22>🏛️</text></svg>">
 
   <!-- PWA & Mobile App Support -->
@@ -282,6 +283,7 @@
       <button type="button" class="qs-list-row" id="drawerNotifBtn" onclick="app.closeAvatarMenu(); app.toggleNotifications()"><span class="qs-row-icon" id="drawerNotifIcon"><i class="ph-bold ph-bell" aria-hidden="true"></i></span><span class="qs-row-label" id="drawerNotifLabel">Notifiche</span></button>
       <button type="button" class="qs-list-row" id="drawerPwaInstallBtn" onclick="app.closeAvatarMenu(); app.promptPwaInstall()"><span class="qs-row-icon"><i class="ph-bold ph-device-mobile" aria-hidden="true"></i></span><span class="qs-row-label">Guida installazione</span><i class="ph-bold ph-caret-right qs-row-go" aria-hidden="true"></i></button>
       <button type="button" class="qs-list-row" id="soundToggleBtn"><span class="qs-row-icon"><i class="ph-bold ph-speaker-high" aria-hidden="true"></i></span><span class="qs-row-label">Suoni</span></button>
+      <button type="button" class="qs-list-row" id="snowToggleBtn" onclick="window.QSChristmas && QSChristmas.toggleSnow()" hidden><span class="qs-row-icon"><i class="ph-bold ph-snowflake" aria-hidden="true"></i></span><span class="qs-row-label">Neve attiva</span></button>
     </div>
 
     <div class="qs-menu-foot">
@@ -431,6 +433,14 @@
     </div>
   </div>
 
+  <!-- ============ CASELLA AVVENTO ============ -->
+  <div id="adventDayModal" class="modal-overlay qs-modal">
+    <div class="qs-modal-panel" role="dialog" aria-modal="true" aria-labelledby="qsAdventTitle">
+      <button type="button" class="qs-modal-close" data-close-modal aria-label="Chiudi"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+      <div id="adventDayModalBody"></div>
+    </div>
+  </div>
+
   <!-- ============ FOTO A TUTTO SCHERMO ============ -->
   <div id="imageLightboxModal" class="modal-overlay qs-lightbox" onclick="app.closeAllModals()">
     <div class="qs-lightbox-box" onclick="event.stopPropagation()">
@@ -465,15 +475,16 @@
   </script>
 
   <!-- SCRIPTS -->
-  <script src="data.js?v=20261114b"></script>
-  <script src="app.js?v=20261114b"></script>
+  <script src="data.js?v=20261202a"></script>
+  <script src="quizshow/christmas.js?v=20261202a"></script>
+  <script src="app.js?v=20261202a"></script>
   <script src="quizshow/logic.js?v=20261114d"></script>
   <script src="quizshow/lines.js?v=20261114b"></script>
-  <script src="quizshow/app-core.js?v=20261114c"></script>
+  <script src="quizshow/app-core.js?v=20261202a"></script>
   <script src="quizshow/screen-home.js?v=20261114b"></script>
   <script src="quizshow/screen-bacheca.js?v=20261114f"></script>
   <script src="quizshow/screen-squadra.js?v=20261114b"></script>
-  <script src="quizshow/screen-info.js?v=20261114b"></script>
-  <script src="quizshow/screen-master.js?v=20261114b"></script>
+  <script src="quizshow/screen-info.js?v=20261202a"></script>
+  <script src="quizshow/screen-master.js?v=20261202a"></script>
 </body>
 </html>

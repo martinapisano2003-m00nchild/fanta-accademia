@@ -32,6 +32,11 @@ class FantaApp {
     this.halloweenMultiSelectedColleghiIds = [];
     this.halloweenThrillerSelectedCoaches = [];
 
+    // Master & UI Advent Calendar state
+    this.adventSelectedDay = 1;
+    this.adventNoticeOnUnlock = true;
+    this.adventActionSelections = {};
+
     this.initAudio();
     this.initDOM();
     if (this.currentUser) {
@@ -46,8 +51,9 @@ class FantaApp {
     }
   }
 
-  // Garantisce la presenza dell'avviso Halloween (solo se manca, con scrittura atomica)
+  // Garantisce la presenza dell'avviso Halloween (solo se l'evento attivo è Halloween)
   ensureHalloweenNotice() {
+    if (typeof CURRENT_EVENT !== 'undefined' && CURRENT_EVENT.id !== 'halloween-2026') return;
     if (this._halloweenNoticeChecked || !window.fantaDB) return;
     this._halloweenNoticeChecked = true;
     try {
@@ -1561,12 +1567,320 @@ class FantaApp {
     setTimeout(() => conf.remove(), 1800);
   }
 
-  // --- SECTION: EVENTO SPECIALE (HALLOWEEN 2026 - MODULARE) ---
+  // --- CALENDARIO DELL'AVVENTO 2026 (LOGICA CONDIVISA & FIREBASE) ---
+  getAdventState() {
+    const profiles = this.getData('fanta_profiles') || {};
+    const adv = profiles.__advent__ || {};
+    return {
+      unlocked: adv.unlocked || {},
+      closed: adv.closed || {},
+      quizAnswers: adv.quizAnswers || {}
+    };
+  }
+
+  getAdventDays() {
+    return (typeof CURRENT_EVENT !== 'undefined' && CURRENT_EVENT && Array.isArray(CURRENT_EVENT.days))
+      ? CURRENT_EVENT.days
+      : [];
+  }
+
+  getAdventDayConfig(day) {
+    return this.getAdventDays().find(d => d.day === Number(day)) || null;
+  }
+
+  isAdventDayUnlocked(day) {
+    return !!this.getAdventState().unlocked[String(day)];
+  }
+
+  isAdventDayClosed(day) {
+    return !!this.getAdventState().closed[String(day)];
+  }
+
+  getAdventQuizAnswers(day) {
+    const raw = (this.getAdventState().quizAnswers || {})[String(day)] || {};
+    return Object.values(raw)
+      .filter(a => a && a.username)
+      .sort((a, b) => (a.at || 0) - (b.at || 0));
+  }
+
+  getAdventDeployedCharIds() {
+    const teams = this.getData('fanta_teams') || {};
+    const docenti = new Set();
+    const colleghi = new Set();
+    let confirmedCount = 0;
+    Object.values(teams).forEach(t => {
+      if (!t || !t.confirmed) return;
+      confirmedCount++;
+      (Array.isArray(t.docenti) ? t.docenti : []).forEach(id => docenti.add(id));
+      if (t.collega) colleghi.add(t.collega);
+    });
+    if (confirmedCount === 0) {
+      DOCENTI.forEach(d => docenti.add(d.id));
+      COLLEGHI.forEach(c => colleghi.add(c.id));
+    }
+    return { docenti, colleghi };
+  }
+
+  getAdventTargetOptions(action) {
+    if (!action) return [];
+    const teams = this.getData('fanta_teams') || {};
+    const profiles = this.getData('fanta_profiles') || {};
+    const allowed = Array.isArray(action.allowedIds) && action.allowedIds.length ? new Set(action.allowedIds) : null;
+
+    if (action.target === 'coach') {
+      const users = this.getData('fanta_users') || INITIAL_USERS;
+      return users
+        .filter(u => !allowed || allowed.has(u.username))
+        .map(u => {
+          const prof = profiles[u.username] || {};
+          return {
+            id: u.username,
+            label: u.username,
+            avatar: prof.avatarEmoji || u.avatar || '👤',
+            owners: [u.username]
+          };
+        });
+    }
+
+    const deployed = this.getAdventDeployedCharIds();
+    const isDoc = action.target === 'docente';
+    const pool = isDoc ? DOCENTI : COLLEGHI;
+    const deployedSet = isDoc ? deployed.docenti : deployed.colleghi;
+
+    return pool
+      .filter(c => deployedSet.has(c.id))
+      .filter(c => !allowed || allowed.has(c.id))
+      .map(c => {
+        const owners = Object.keys(teams).filter(name => {
+          const t = teams[name];
+          if (!t || !t.confirmed) return false;
+          return isDoc ? (Array.isArray(t.docenti) && t.docenti.includes(c.id)) : t.collega === c.id;
+        });
+        return {
+          id: c.id,
+          label: c.nome,
+          avatar: c.avatar,
+          owners
+        };
+      });
+  }
+
+  getAdventActionSelection(day, action) {
+    const key = `${day}:${action.id}`;
+    if (!Array.isArray(this.adventActionSelections[key])) {
+      this.adventActionSelections[key] = Array.isArray(action.defaultSelectedIds)
+        ? [...action.defaultSelectedIds]
+        : [];
+    }
+    return this.adventActionSelections[key];
+  }
+
+  toggleAdventActionTarget(day, actionId, targetId) {
+    const dayObj = this.getAdventDayConfig(day);
+    const action = dayObj && (dayObj.actions || []).find(a => a.id === actionId);
+    if (!action) return;
+    const sel = this.getAdventActionSelection(day, action);
+    const idx = sel.indexOf(targetId);
+    if (idx >= 0) sel.splice(idx, 1);
+    else sel.push(targetId);
+    this.renderMasterHalloweenPanel();
+  }
+
+  setAdventActionTargets(day, actionId, targetIds) {
+    const key = `${day}:${actionId}`;
+    this.adventActionSelections[key] = [...targetIds];
+    this.renderMasterHalloweenPanel();
+  }
+
+  selectAdventDay(day) {
+    this.adventSelectedDay = Number(day);
+    this.renderMasterHalloweenPanel();
+  }
+
+  toggleAdventNoticeOnUnlock(checked) {
+    this.adventNoticeOnUnlock = !!checked;
+  }
+
+  masterToggleAdventDay(day, unlock, publishNotice = this.adventNoticeOnUnlock) {
+    if (!this.currentUser || this.currentUser.role !== 'master') return;
+    const d = Number(day);
+    const dayObj = this.getAdventDayConfig(d);
+    if (!dayObj) return;
+
+    const ref = this.dbRef(`fanta_profiles/__advent__/unlocked/${d}`);
+    const writePromise = this.dbWrite(ref && ref.set(unlock ? Date.now() : null));
+    if (unlock) this.adventSelectedDay = d;
+
+    if (unlock && publishNotice) {
+      const notice = {
+        id: `notice-advent-${d}-${Date.now()}`,
+        tipo: 'ANNUNCIO MASTER',
+        icona: '🎄',
+        badge: `Casella ${d} / 24`,
+        titolo: `🎄 Avvento · Casella ${d}: ${dayObj.title}`,
+        data: new Date().toLocaleDateString('it-IT'),
+        testo: `Il Master ha appena sbloccato la casella del ${dayObj.date}! Apri il Calendario dell'Avvento per scoprire la missione di oggi (${dayObj.desc})`,
+        actionBtn: { label: `🎄 Apri Casella ${d}`, tab: 'evento' }
+      };
+      this.dbPrependToList('fanta_notices', notice);
+    }
+
+    this.playSound(unlock ? 'coin' : 'click');
+    this.showToast(
+      unlock ? `🎄 Casella ${d} ("${this.escapeHtml(dayObj.title)}") sbloccata!` : `🔒 Casella ${d} richiusa.`,
+      unlock ? 'bonus' : 'info'
+    );
+    return writePromise;
+  }
+
+  masterUnlockNextAdventDay() {
+    const next = this.getAdventDays().find(d => !this.isAdventDayUnlocked(d.day));
+    if (!next) {
+      this.showToast("🎄 Tutte le 24 caselle sono già sbloccate!", "info");
+      return;
+    }
+    this.masterToggleAdventDay(next.day, true, this.adventNoticeOnUnlock);
+  }
+
+  masterToggleAdventDayClosed(day, closed) {
+    if (!this.currentUser || this.currentUser.role !== 'master') return;
+    const d = Number(day);
+    const ref = this.dbRef(`fanta_profiles/__advent__/closed/${d}`);
+    this.dbWrite(ref && ref.set(closed ? Date.now() : null));
+    this.playSound('click');
+    this.showToast(closed ? `✅ Casella ${d} segnata come risolta.` : `🔓 Casella ${d} riaperta per assegnazioni.`, 'info');
+  }
+
+  submitAdventQuizAnswer(day, rawText) {
+    if (!this.currentUser) {
+      this.openModal('loginModal');
+      return Promise.resolve(false);
+    }
+    const d = Number(day);
+    const dayObj = this.getAdventDayConfig(d);
+    if (!dayObj || !dayObj.quiz || !this.isAdventDayUnlocked(d)) return Promise.resolve(false);
+
+    const text = String(rawText || '').trim();
+    if (!text) {
+      this.showToast("⚠️ Scrivi una risposta prima di inviare!", "danger");
+      return Promise.resolve(false);
+    }
+
+    const now = Date.now();
+    const dt = new Date(now);
+    const pad2 = n => String(n).padStart(2, '0');
+    const timeLabel = `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}:${pad2(dt.getSeconds())}`;
+    const userKey = this.safeKey(this.currentUser.username);
+    const ref = this.dbRef(`fanta_profiles/__advent__/quizAnswers/${d}/${userKey}`);
+
+    return this.dbWrite(ref && ref.set({
+      username: this.currentUser.username,
+      text,
+      at: now,
+      timeLabel
+    })).then(ok => {
+      if (ok) {
+        this.playSound('coin');
+        this.showToast(`⚡ Risposta prenotata alle ${timeLabel}! Il Master controllerà l'ordine di arrivo.`, 'bonus');
+      }
+      return ok;
+    });
+  }
+
+  assignAdventActionPoints(day, actionId, explicitTargetIds = null) {
+    if (!this.currentUser || this.currentUser.role !== 'master') return;
+    const d = Number(day);
+    const dayObj = this.getAdventDayConfig(d);
+    const action = dayObj && (dayObj.actions || []).find(a => a.id === actionId);
+    if (!dayObj || !action) return;
+
+    const targetIds = Array.isArray(explicitTargetIds)
+      ? explicitTargetIds
+      : this.getAdventActionSelection(d, action);
+
+    if (!targetIds.length) {
+      this.showToast("⚠️ Seleziona almeno un bersaglio prima di assegnare i punti!", "danger");
+      return;
+    }
+
+    const pt = Number(action.pt) || 0;
+    const teams = this.cloneTeams();
+    const nowStr = new Date().toLocaleDateString('it-IT') + ' ' + new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    const subjectNames = [];
+    const impactedCoaches = new Set();
+
+    if (action.target === 'coach') {
+      targetIds.forEach(coachName => {
+        if (!teams[coachName]) teams[coachName] = { confirmed: false, puntiBase: 0, puntiStorico: [] };
+        if (!teams[coachName].puntiStorico) teams[coachName].puntiStorico = [];
+        teams[coachName].puntiStorico.push({
+          data: nowStr,
+          motivo: `🎄 [Avvento G${d}] ${dayObj.title}: ${action.label}`,
+          pt
+        });
+        subjectNames.push(coachName);
+        impactedCoaches.add(coachName);
+      });
+    } else {
+      const isDoc = action.target === 'docente';
+      const pool = isDoc ? DOCENTI : COLLEGHI;
+      targetIds.forEach(charId => {
+        const charObj = pool.find(c => c.id === charId);
+        if (!charObj) return;
+        subjectNames.push(charObj.nome);
+        Object.entries(teams).forEach(([coachName, team]) => {
+          if (!team || !team.confirmed) return;
+          const matches = isDoc
+            ? (Array.isArray(team.docenti) && team.docenti.includes(charId))
+            : team.collega === charId;
+          if (matches) {
+            if (!team.puntiStorico) team.puntiStorico = [];
+            team.puntiStorico.push({
+              data: nowStr,
+              motivo: `🎄 [Avvento G${d}] ${charObj.nome}: ${action.label}`,
+              pt
+            });
+            impactedCoaches.add(coachName);
+          }
+        });
+      });
+    }
+
+    if (!subjectNames.length) {
+      this.showToast("⚠️ Nessun bersaglio valido selezionato.", "danger");
+      return;
+    }
+
+    this.commitTeamPoints(teams);
+
+    const impactedList = Array.from(impactedCoaches);
+    const signPt = `${pt >= 0 ? '+' : ''}${pt}`;
+    const notice = {
+      id: `notice-advent-score-${d}-${Date.now()}`,
+      tipo: 'RISULTATO SEGNALAZIONE',
+      icona: dayObj.icon || '🎄',
+      badge: `${signPt} pt Avvento`,
+      titolo: `🎄 Avvento Casella ${d}: ${subjectNames.join(', ')} — ${action.label}`,
+      data: new Date().toLocaleDateString('it-IT'),
+      testo: `Casella ${d} ("${dayObj.title}"): ${signPt} pt per ${subjectNames.join(', ')}. Squadre aggiornate: ${impactedList.length ? impactedList.join(', ') : 'Nessuna'}.`
+    };
+    this.dbPrependToList('fanta_notices', notice);
+
+    this.playSound(pt >= 0 ? 'success' : 'glitch');
+    this.showToast(`🎄 Casella ${d}: ${signPt} pt assegnati (${impactedList.length ? impactedList.join(', ') : 'nessuna squadra'})!`, pt >= 0 ? 'bonus' : 'info');
+    this.render();
+  }
+
+  // --- SECTION: EVENTO SPECIALE (HALLOWEEN / AVVENTO 2026) ---
   renderEvent() {
     const container = document.getElementById('eventSectionContent');
     if (!container) return;
 
     const event = typeof CURRENT_EVENT !== 'undefined' ? CURRENT_EVENT : null;
+    if (event && event.active && event.type === 'advent') {
+      this.renderAdventDefault(container, event);
+      return;
+    }
     if (!event || !event.active) {
       container.innerHTML = `
         <div class="card" style="text-align: center; padding: 48px 24px; border: 1px solid rgba(255,255,255,0.08); background: linear-gradient(135deg, rgba(20,16,38,0.9), rgba(12,9,25,0.95)); border-radius: 20px;">
@@ -1668,6 +1982,82 @@ class FantaApp {
           `).join('')}
         </div>
       </div>
+    `;
+  }
+
+  submitAdventQuizFromInput(day, inputId) {
+    const inp = document.getElementById(inputId);
+    if (!inp) return;
+    this.submitAdventQuizAnswer(day, inp.value).then(ok => {
+      if (ok) inp.value = '';
+    });
+  }
+
+  renderAdventDefault(container, event) {
+    const days = event.days || [];
+    const order = Array.isArray(event.gridOrder) && event.gridOrder.length === days.length
+      ? event.gridOrder
+      : days.map(d => d.day);
+    const unlockedCount = days.filter(d => this.isAdventDayUnlocked(d.day)).length;
+    const myName = this.currentUser ? this.currentUser.username : '';
+
+    const orderedCards = order.map(num => {
+      const d = days.find(x => x.day === num);
+      if (!d) return '';
+      const unlocked = this.isAdventDayUnlocked(d.day);
+      const closed = this.isAdventDayClosed(d.day);
+      if (!unlocked) {
+        return `
+          <div class="card" style="text-align:center; padding:22px 14px; opacity:0.75; border:1.5px dashed rgba(255,255,255,0.18);">
+            <div style="font-size:1.7rem; font-weight:900; color:#fbbf24;">${d.day}</div>
+            <div style="font-size:1.4rem; margin:6px 0;">🔒</div>
+            <div style="font-size:0.75rem; color:var(--text-muted);">Casella sigillata</div>
+          </div>
+        `;
+      }
+      const answers = d.quiz ? this.getAdventQuizAnswers(d.day) : [];
+      const myAnswer = myName ? answers.find(a => a.username === myName) : null;
+      return `
+        <div class="card" style="border:1.5px solid ${closed ? 'rgba(16,185,129,0.5)' : 'rgba(245,158,11,0.65)'}; padding:18px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+            <span style="font-weight:900; font-size:1.15rem; color:#fbbf24;">#${d.day} · ${this.escapeHtml(d.date)}</span>
+            <span style="font-size:0.72rem; font-weight:800; padding:3px 9px; border-radius:999px; background:${closed ? 'rgba(16,185,129,0.2)' : 'rgba(245,158,11,0.2)'}; color:${closed ? '#34d399' : '#fde68a'};">
+              ${closed ? '✅ Risolta' : '🎄 Aperta'}
+            </span>
+          </div>
+          <h3 style="color:#fff; font-size:1.05rem; margin-bottom:6px;">${d.icon} ${this.escapeHtml(d.title)}</h3>
+          <p style="color:var(--text-muted); font-size:0.86rem; line-height:1.5; margin-bottom:10px;">${this.escapeHtml(d.desc)}</p>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:${d.quiz ? '12px' : '0'};">
+            ${(d.actions || []).map(a => `
+              <span style="font-size:0.76rem; font-weight:800; padding:4px 9px; border-radius:8px; background:${a.pt >= 0 ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.16)'}; color:${a.pt >= 0 ? '#34d399' : '#f87171'};">
+                ${a.pt >= 0 ? '+' : ''}${a.pt} pt · ${this.escapeHtml(a.label)}
+              </span>
+            `).join('')}
+          </div>
+          ${d.quiz ? `
+            <div style="background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:12px;">
+              <div style="font-size:0.82rem; font-weight:700; color:#fde68a; margin-bottom:6px;">⚡ ${this.escapeHtml(d.quiz.prompt)}</div>
+              ${myAnswer ? `
+                <div style="font-size:0.8rem; color:#34d399; font-weight:700;">✅ Risposta inviata alle ${this.escapeHtml(myAnswer.timeLabel)}: "${this.escapeHtml(myAnswer.text)}"</div>
+              ` : `
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <input type="text" id="defAdvQuiz_${d.day}" class="form-control" placeholder="${this.escapeHtml(d.quiz.placeholder || 'La tua risposta...')}" style="flex:1; min-width:160px;">
+                  <button type="button" class="btn-confirm-squad" style="width:auto; padding:8px 14px;" onclick="app.submitAdventQuizFromInput(${d.day}, 'defAdvQuiz_${d.day}')">Invia</button>
+                </div>
+              `}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+
+    container.innerHTML = `
+      <div class="event-hero">
+        <div class="event-hero-badge">${this.escapeHtml(event.badge)} · ${unlockedCount}/24 Sbloccate</div>
+        <h2 class="event-hero-title"><span>🎄</span><span>${this.escapeHtml(event.titolo)}</span><span style="font-size:1rem;color:#fbbf24;">(${this.escapeHtml(event.dateLabel)})</span></h2>
+        <p class="event-hero-desc">${this.escapeHtml(event.intro)}</p>
+      </div>
+      <div class="grid-2">${orderedCards}</div>
     `;
   }
 
@@ -2610,6 +3000,92 @@ class FantaApp {
     this.render();
   }
 
+  renderMasterAdventDefault(container, event) {
+    const days = event.days || [];
+    const curDay = this.getAdventDayConfig(this.adventSelectedDay) || days[0];
+    if (!curDay) return;
+    const unlocked = this.isAdventDayUnlocked(curDay.day);
+    const closed = this.isAdventDayClosed(curDay.day);
+    const answers = curDay.quiz ? this.getAdventQuizAnswers(curDay.day) : [];
+
+    container.innerHTML = `
+      <div class="master-halloween-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <div>
+            <h3 style="color:#fbbf24;font-size:1.3rem;font-weight:800;">🎄 Gestione Calendario dell'Avvento</h3>
+            <p style="color:#fde68a;font-size:0.86rem;">Sblocca le caselle 1–24, controlla le risposte ai Quiz Lampo e assegna i punti.</p>
+          </div>
+          <button type="button" class="btn-confirm-squad" style="width:auto;padding:8px 16px;" onclick="app.masterUnlockNextAdventDay()">🔓 Sblocca prossima casella</button>
+        </div>
+
+        <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.84rem;color:#fff;margin-bottom:12px;cursor:pointer;">
+          <input type="checkbox" ${this.adventNoticeOnUnlock ? 'checked' : ''} onchange="app.toggleAdventNoticeOnUnlock(this.checked)">
+          <span>Pubblica automaticamente l'Avviso in Home allo sblocco</span>
+        </label>
+
+        <div class="matrix-char-picker" style="margin-bottom:16px;">
+          ${days.map(d => {
+            const u = this.isAdventDayUnlocked(d.day);
+            const c = this.isAdventDayClosed(d.day);
+            const sel = d.day === curDay.day;
+            return `<button type="button" class="char-chip ${sel ? 'active' : ''}" onclick="app.selectAdventDay(${d.day})" style="${u ? 'border-color:#34d399;' : ''}"><span>${c ? '✅' : u ? '🎄' : '🔒'}</span><span>${d.day}</span></button>`;
+          }).join('')}
+        </div>
+
+        <div style="background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.12);padding:14px;border-radius:12px;margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+            <strong style="color:#fff;font-size:1.05rem;">${curDay.icon} Casella ${curDay.day} · ${this.escapeHtml(curDay.title)} (${this.escapeHtml(curDay.date)})</strong>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn-recruit" onclick="app.masterToggleAdventDay(${curDay.day}, ${!unlocked})">${unlocked ? '🔒 Richiudi' : '🔓 Sblocca ora'}</button>
+              ${unlocked ? `<button type="button" class="btn-recruit" onclick="app.masterToggleAdventDayClosed(${curDay.day}, ${!closed})">${closed ? '↺ Riapri casella' : '✅ Segna risolta'}</button>` : ''}
+            </div>
+          </div>
+          <p style="color:var(--text-muted);font-size:0.85rem;">${this.escapeHtml(curDay.desc)}</p>
+        </div>
+
+        ${curDay.quiz ? `
+          <div style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.35);padding:12px;border-radius:10px;margin-bottom:14px;">
+            <strong style="color:#fbbf24;font-size:0.86rem;display:block;margin-bottom:6px;">⚡ Risposte Quiz Lampo (${answers.length})</strong>
+            ${answers.length ? answers.map((a, i) => `
+              <div style="font-size:0.82rem;color:#fff;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.06);">
+                <b>${i + 1}° · ${this.escapeHtml(a.username)}</b> <span style="color:#fbbf24;">(${this.escapeHtml(a.timeLabel)})</span>: ${this.escapeHtml(a.text)}
+              </div>
+            `).join('') : '<div style="font-size:0.8rem;color:var(--text-muted);">Nessuna risposta ancora arrivata.</div>'}
+          </div>
+        ` : ''}
+
+        ${(curDay.actions || []).map(act => {
+          const opts = this.getAdventTargetOptions(act);
+          const picked = this.getAdventActionSelection(curDay.day, act);
+          return `
+            <div style="border-top:1px solid rgba(255,255,255,0.1);padding-top:12px;margin-top:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                <strong style="color:${act.pt >= 0 ? '#34d399' : '#f87171'};">${act.pt >= 0 ? '+' : ''}${act.pt} pt · ${this.escapeHtml(act.label)}</strong>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="btn-recruit" style="padding:3px 9px;font-size:0.75rem;" onclick="app.setAdventActionTargets(${curDay.day}, '${act.id}', ${JSON.stringify(opts.map(o => o.id)).replace(/"/g, '&quot;')})">Tutti</button>
+                  <button type="button" class="btn-recruit" style="padding:3px 9px;font-size:0.75rem;" onclick="app.setAdventActionTargets(${curDay.day}, '${act.id}', [])">Nessuno</button>
+                </div>
+              </div>
+              <div class="colleghi-multi-grid" style="margin-bottom:10px;">
+                ${opts.map(o => {
+                  const on = picked.includes(o.id);
+                  return `<label class="collega-multi-label ${on ? 'selected' : ''}" onclick="app.toggleAdventActionTarget(${curDay.day}, '${act.id}', '${this.escapeHtml(o.id)}')">
+                    <input type="checkbox" ${on ? 'checked' : ''} style="pointer-events:none;">
+                    <span>${o.avatar}</span>
+                    <strong style="font-size:0.85rem;">${this.escapeHtml(o.label)}</strong>
+                  </label>`;
+                }).join('')}
+              </div>
+              <button type="button" class="btn-confirm-squad" style="padding:9px;" onclick="app.assignAdventActionPoints(${curDay.day}, '${act.id}')">
+                Assegna ${act.pt >= 0 ? '+' : ''}${act.pt} pt ai ${picked.length} selezionati
+              </button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
   renderMasterHalloweenPanel() {
     const container = document.getElementById('masterHalloweenSection');
     if (!container) return;
@@ -2617,6 +3093,10 @@ class FantaApp {
     const event = typeof CURRENT_EVENT !== 'undefined' ? CURRENT_EVENT : null;
     if (!event || !event.active) {
       container.innerHTML = '';
+      return;
+    }
+    if (event.type === 'advent') {
+      this.renderMasterAdventDefault(container, event);
       return;
     }
 

@@ -1,0 +1,501 @@
+/* ============================================================
+   FANTA-ACCADEMIA · STILE NATALIZIO & CALENDARIO DELL'AVVENTO
+   Modulo temporaneo e isolato: a gennaio basta disattivare
+   CURRENT_EVENT.christmasAnimations in data.js (o rimuovere questo file).
+   Usa solo le variabili --qs-* di quizshow.css e notturno.css.
+   ============================================================ */
+
+/* ---------- Nevicata discreta su tutto lo studio ---------- */
+
+.qs-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 420;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.qs-snow-flake {
+  position: absolute;
+  top: -16px;
+  left: var(--sx, 50%);
+  width: var(--sz, 7px);
+  height: var(--sz, 7px);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5px solid rgba(21, 21, 21, 0.28);
+  opacity: var(--so, 0.65);
+  animation: qs-snow-fall var(--sd, 11s) linear var(--sl, 0s) infinite;
+}
+
+:root[data-qs-tema="notturno"] .qs-snow-flake {
+  background: rgba(255, 245, 214, 0.82);
+  border-color: rgba(255, 210, 63, 0.3);
+}
+
+:root[data-qs-snow="off"] .qs-snow,
+:root:not([data-qs-xmas="on"]) .qs-snow {
+  display: none;
+}
+
+@keyframes qs-snow-fall {
+  0% {
+    transform: translate3d(0, -16px, 0);
+  }
+  50% {
+    transform: translate3d(var(--sw, 18px), 52vh, 0);
+  }
+  100% {
+    transform: translate3d(calc(var(--sw, 18px) * -0.4), 104vh, 0);
+  }
+}
+
+/* ---------- Luci natalizie nell'header ---------- */
+
+:root[data-qs-xmas="on"] .qs-header {
+  position: relative;
+}
+
+:root[data-qs-xmas="on"] .qs-header::after {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: -4px;
+  height: 6px;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, var(--qs-tomato) 2.5px, transparent 3px),
+    radial-gradient(circle, var(--qs-yellow) 2.5px, transparent 3px),
+    radial-gradient(circle, var(--qs-green) 2.5px, transparent 3px);
+  background-size: 48px 6px;
+  background-position: 0 0, 16px 0, 32px 0;
+  background-repeat: repeat-x;
+  opacity: 0.9;
+  animation: qs-lights-blink 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes qs-lights-blink {
+  0% { opacity: 0.68; }
+  100% { opacity: 1; }
+}
+
+/* ---------- Palco Avvento ---------- */
+
+.qs-adv-stage {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 18px 22px;
+  margin-bottom: 16px;
+  color: var(--qs-on-stage);
+}
+
+:root[data-qs-xmas="on"] .qs-adv-stage::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--qs-tomato) 0 12px,
+    var(--qs-yellow) 12px 24px,
+    var(--qs-green) 24px 36px
+  );
+  border-bottom: 2.5px solid var(--qs-ink);
+}
+
+.qs-adv-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.qs-adv-quick {
+  margin-top: 4px;
+}
+
+/* ---------- Griglia 24 caselle (ordine mescolato) ---------- */
+
+.qs-adv-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+@media (min-width: 440px) {
+  .qs-adv-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (min-width: 640px) {
+  .qs-adv-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.qs-adv-door {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 104px;
+  padding: 10px 8px;
+  border: var(--qs-border-w) solid var(--qs-ink);
+  border-radius: var(--qs-radius-md);
+  box-shadow: var(--qs-shadow-sm);
+  font-family: var(--qs-font-body);
+  text-align: center;
+  cursor: pointer;
+  color: var(--qs-ink);
+  background: var(--qs-card);
+  transition: transform 0.12s var(--qs-ease-out), box-shadow 0.12s ease;
+}
+
+.qs-adv-door:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.qs-adv-door--locked {
+  background:
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.08) 0 8px,
+      transparent 8px 16px
+    ),
+    var(--qs-cobalt);
+  color: var(--qs-on-stage);
+  cursor: default;
+  opacity: 0.9;
+}
+
+.qs-adv-door--locked:active {
+  transform: none;
+  box-shadow: var(--qs-shadow-sm);
+}
+
+.qs-adv-door--new {
+  background: var(--qs-yellow);
+  color: #151515;
+  box-shadow: var(--qs-shadow-md);
+  animation: qs-adv-pulse 1.8s ease-in-out infinite;
+}
+
+.qs-adv-door--closed {
+  background: var(--qs-card);
+  border-color: var(--qs-ink);
+}
+
+.qs-adv-door.is-unwrapping {
+  animation: qs-adv-unwrap 0.55s var(--qs-ease-pop);
+}
+
+@keyframes qs-adv-pulse {
+  0%, 100% { transform: rotate(-1.2deg) scale(1); }
+  50% { transform: rotate(1.2deg) scale(1.03); }
+}
+
+@keyframes qs-adv-unwrap {
+  0% { transform: scale(0.85) rotate(-6deg); }
+  55% { transform: scale(1.1) rotate(3deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.qs-adv-num {
+  font: 400 22px/1 var(--qs-font-display);
+  letter-spacing: -0.02em;
+}
+
+.qs-adv-door--new .qs-adv-num,
+.qs-adv-door--locked .qs-adv-num {
+  font-size: 26px;
+}
+
+.qs-adv-door-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.qs-adv-door-date {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.85;
+  line-height: 1.15;
+}
+
+.qs-adv-new-tag {
+  position: absolute;
+  top: -8px;
+  right: -6px;
+  padding: 2px 7px;
+  border: 2px solid var(--qs-ink);
+  border-radius: 999px;
+  background: var(--qs-tomato);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  box-shadow: 1.5px 1.5px 0 var(--qs-ink);
+}
+
+.qs-adv-done-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--qs-green);
+  color: #151515;
+  border: 1.5px solid var(--qs-ink);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+/* ---------- Modale singola casella ---------- */
+
+.qs-adv-modal-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-right: 34px;
+}
+
+.qs-adv-modal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.qs-adv-modal-desc {
+  margin: 0 0 14px;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 500;
+}
+
+.qs-adv-actions {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.qs-adv-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 2px solid var(--qs-ink);
+  border-radius: var(--qs-radius-sm);
+  background: var(--qs-paper);
+}
+
+:root[data-qs-tema="notturno"] .qs-adv-action-row {
+  background: #1a1634;
+}
+
+.qs-adv-action-label {
+  font-weight: 700;
+  font-size: 14px;
+  min-width: 0;
+}
+
+.qs-adv-quiz-box {
+  padding: 14px;
+  border: var(--qs-border-w) solid var(--qs-ink);
+  border-radius: var(--qs-radius-md);
+  background: var(--qs-yellow);
+  color: #151515;
+  box-shadow: var(--qs-shadow-sm);
+}
+
+.qs-adv-quiz-title {
+  margin: 0 0 6px;
+  font: 400 16px/1.1 var(--qs-font-display);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qs-adv-quiz-prompt {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.qs-adv-quiz-form {
+  display: grid;
+  gap: 8px;
+}
+
+.qs-adv-quiz-form .qs-input {
+  background: #ffffff;
+  color: #151515;
+}
+
+.qs-adv-quiz-sent {
+  padding: 10px 12px;
+  border: 2px solid #151515;
+  border-radius: var(--qs-radius-sm);
+  background: var(--qs-green);
+  color: #151515;
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+.qs-adv-quiz-list {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 2px dashed rgba(21, 21, 21, 0.25);
+  font-size: 13px;
+}
+
+/* ---------- Pannello Master Avvento ---------- */
+
+.qs-madv-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.qs-madv-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+
+.qs-madv-days {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+@media (min-width: 520px) {
+  .qs-madv-days {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
+.qs-madv-daybtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 4px;
+  border: 2px solid var(--qs-ink);
+  border-radius: var(--qs-radius-sm);
+  background: var(--qs-paper);
+  color: var(--qs-ink);
+  font: 700 13px/1 var(--qs-font-body);
+  cursor: pointer;
+}
+
+:root[data-qs-tema="notturno"] .qs-madv-daybtn {
+  background: #1a1634;
+}
+
+.qs-madv-daybtn.is-unlocked {
+  background: var(--qs-yellow);
+  color: #151515;
+}
+
+.qs-madv-daybtn.is-closed {
+  background: var(--qs-green);
+  color: #151515;
+}
+
+.qs-madv-daybtn.is-selected {
+  outline: 3px solid var(--qs-cobalt);
+  outline-offset: 1px;
+  box-shadow: var(--qs-shadow-sm);
+}
+
+.qs-madv-box {
+  padding: 14px;
+  border: 2px solid var(--qs-ink);
+  border-radius: var(--qs-radius-md);
+  background: var(--qs-paper);
+  margin-bottom: 14px;
+}
+
+:root[data-qs-tema="notturno"] .qs-madv-box {
+  background: #1a1634;
+}
+
+.qs-madv-box-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.qs-madv-box-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qs-madv-act {
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 2px dashed var(--qs-rule);
+}
+
+.qs-madv-answers {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.qs-madv-ans {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 2px solid var(--qs-ink);
+  border-radius: var(--qs-radius-sm);
+  background: var(--qs-card);
+  font-size: 13.5px;
+}
+
+/* ---------- Risparmio animazioni ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .qs-snow { display: none !important; }
+  .qs-header::after { animation: none !important; }
+  .qs-adv-door--new { animation: none !important; }
+  .qs-adv-door.is-unwrapping { animation: none !important; }
+}

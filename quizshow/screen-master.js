@@ -294,6 +294,7 @@
       else if (kind === 'hw') this.assignHalloweenPoints(a, b);
       else if (kind === 'hwm') this.assignHalloweenPointsMulti(a);
       else if (kind === 'thr') this.assignHalloweenThrillerTeamPoints();
+      else if (kind === 'adv') this.assignAdventActionPoints(Number(a), b);
     },
 
     // ---------- 3. Sblocco squadra (stesse opzioni del Default, con conferma) ----------
@@ -334,12 +335,138 @@
         });
     },
 
-    // ---------- 7. Evento speciale (Halloween: stesse azioni del Default) ----------
+    // ---------- 7. Evento speciale (Halloween / Calendario dell'Avvento) ----------
+
+    qsRenderMasterAdvent(root, event) {
+      const days = toList(event.days);
+      const cur = this.getAdventDayConfig(this.adventSelectedDay) || days[0];
+      if (!cur) return;
+
+      const unlocked = this.isAdventDayUnlocked(cur.day);
+      const closed = this.isAdventDayClosed(cur.day);
+      const nextLocked = days.find(d => !this.isAdventDayUnlocked(d.day));
+      const answers = cur.quiz ? this.getAdventQuizAnswers(cur.day) : [];
+      const unlockedCount = days.filter(d => this.isAdventDayUnlocked(d.day)).length;
+
+      const toggle = (on, key, onclick, face, label) => `
+        <button type="button" class="qs-mchar${on ? ' is-on' : ''}" aria-pressed="${on}" data-qs-key="${key}" onclick="${onclick}">
+          ${face}<span class="qs-mchar-name">${label}</span>
+        </button>`;
+
+      const actionsHtml = toList(cur.actions).map(act => {
+        const opts = this.getAdventTargetOptions(act);
+        const picked = this.getAdventActionSelection(cur.day, act);
+        const armKey = `adv|${cur.day}|${act.id}`;
+        const armed = this.qsMasterArmed(armKey);
+        const pt = Number(act.pt) || 0;
+        const allIdsJson = JSON.stringify(opts.map(o => o.id)).replace(/"/g, '&quot;');
+
+        return `
+          <div class="qs-madv-act">
+            <div class="qs-mtools-row">
+              <h4 class="qs-msub">${this.escapeHtml(act.label)} <span>${QSLogic.formatPoints(pt)} pt</span></h4>
+              <div class="qs-mtools">
+                <button type="button" class="qs-chip qs-chip--pick" onclick="app.setAdventActionTargets(${cur.day}, '${this.escapeHtml(act.id)}', ${allIdsJson})">${this.qsIcon('checks')}<span>Tutti</span></button>
+                <button type="button" class="qs-chip qs-chip--pick" onclick="app.setAdventActionTargets(${cur.day}, '${this.escapeHtml(act.id)}', [])">${this.qsIcon('x')}<span>Nessuno</span></button>
+              </div>
+            </div>
+            <div class="qs-mchar-grid">
+              ${opts.map(o => {
+                const sub = act.target === 'coach' ? '' : ` (${o.owners.length})`;
+                return toggle(
+                  picked.includes(o.id),
+                  `adv-t-${cur.day}-${act.id}-${this.jsId(o.id)}`,
+                  `app.toggleAdventActionTarget(${cur.day}, '${this.escapeHtml(act.id)}', '${this.escapeHtml(o.id)}')`,
+                  this.qsSticker(o.avatar, 'sm'),
+                  this.escapeHtml(o.label + sub)
+                );
+              }).join('')}
+            </div>
+            <button type="button" class="qs-btn qs-btn--block${armed ? ' qs-btn--primary is-armed' : (pt >= 0 ? ' qs-btn--yes' : ' qs-btn--no')}" data-qs-key="adv-go-${cur.day}-${act.id}" data-qs-arm="${armKey}" onclick="app.qsMasterArmTap(this)"${armed ? ` aria-describedby="${armNoteId(armKey)}"` : ''}${picked.length ? '' : ' disabled'}>
+              ${this.qsIcon(armed ? 'hand-tap' : (pt >= 0 ? 'gift' : 'warning'), 'fill')}
+              <span>${armed ? `Tocca di nuovo: ${QSLogic.formatPoints(pt)} a ${picked.length}` : `Assegna ${QSLogic.formatPoints(pt)} pt a ${picked.length} selezionat${picked.length === 1 ? 'o' : 'i'}`}</span>
+              ${armed ? `<span class="qs-visually-hidden" id="${armNoteId(armKey)}">Secondo tocco entro 5 secondi per accreditare ${QSLogic.formatPoints(pt)} punti.</span>` : ''}
+            </button>
+          </div>`;
+      }).join('');
+
+      this.qsPaint(root, `
+        <div class="qs-card">
+          <div class="qs-madv-top">
+            <div class="qs-mevent-head">
+              <span class="qs-row-icon qs-row-icon--yellow">${this.qsIcon('gift', 'fill')}</span>
+              <b>${this.escapeHtml(QSLogic.stripLeadingEmoji(event.titolo))}</b>
+              <span class="qs-chip qs-chip--yellow">${unlockedCount}/${days.length}</span>
+            </div>
+            <button type="button" class="qs-btn qs-btn--primary" data-qs-key="adv-next" onclick="app.masterUnlockNextAdventDay()"${nextLocked ? '' : ' disabled'}>
+              ${this.qsIcon('lock-open', 'fill')}<span>${nextLocked ? `Sblocca #${nextLocked.day}` : 'Tutte sbloccate'}</span>
+            </button>
+          </div>
+
+          <label class="qs-madv-check">
+            <input type="checkbox" ${this.adventNoticeOnUnlock ? 'checked' : ''} onchange="app.toggleAdventNoticeOnUnlock(this.checked)">
+            <span>Pubblica automaticamente l'Avviso in Home allo sblocco</span>
+          </label>
+
+          <div class="qs-madv-days" role="group" aria-label="Giorni dell'Avvento">
+            ${days.map(d => {
+              const u = this.isAdventDayUnlocked(d.day);
+              const c = this.isAdventDayClosed(d.day);
+              const sel = d.day === cur.day;
+              return `
+                <button type="button" class="qs-madv-daybtn${u ? ' is-unlocked' : ''}${c ? ' is-closed' : ''}${sel ? ' is-selected' : ''}" data-qs-key="adv-day-${d.day}" onclick="app.selectAdventDay(${d.day})">
+                  <span>${d.day}</span>
+                  <span>${c ? '✓' : u ? d.icon : '🔒'}</span>
+                </button>`;
+            }).join('')}
+          </div>
+
+          <div class="qs-madv-box">
+            <div class="qs-madv-box-head">
+              <div>
+                <h4 class="qs-card-title">${this.escapeHtml(cur.icon)} Casella ${cur.day} · ${this.escapeHtml(cur.title)}</h4>
+                <span class="qs-chip">${this.escapeHtml(cur.date)}</span>
+              </div>
+              <div class="qs-madv-box-actions">
+                <button type="button" class="qs-btn ${unlocked ? 'qs-btn--ghost' : 'qs-btn--yes'}" data-qs-key="adv-toggle-${cur.day}" onclick="app.masterToggleAdventDay(${cur.day}, ${!unlocked})">
+                  ${this.qsIcon(unlocked ? 'lock-simple' : 'lock-open', 'fill')}<span>${unlocked ? 'Richiudi' : 'Sblocca ora'}</span>
+                </button>
+                ${unlocked ? `
+                  <button type="button" class="qs-btn ${closed ? 'qs-btn--ghost' : 'qs-btn--primary'}" data-qs-key="adv-close-${cur.day}" onclick="app.masterToggleAdventDayClosed(${cur.day}, ${!closed})">
+                    ${this.qsIcon(closed ? 'arrow-counter-clockwise' : 'check-circle', 'fill')}<span>${closed ? 'Riapri' : 'Segna risolta'}</span>
+                  </button>` : ''}
+              </div>
+            </div>
+            <p class="qs-help">${this.escapeHtml(cur.desc)}</p>
+          </div>
+
+          ${cur.quiz ? `
+            <div class="qs-madv-box">
+              <h4 class="qs-card-title">${this.qsIcon('lightning', 'fill')}Risposte Quiz Lampo (${answers.length})</h4>
+              <p class="qs-help">${this.escapeHtml(cur.quiz.prompt)}</p>
+              ${answers.length ? `
+                <ol class="qs-madv-answers">
+                  ${answers.map((a, i) => `
+                    <li class="qs-madv-ans">
+                      <span><b>${i + 1}° · ${this.escapeHtml(a.username)}:</b> ${this.escapeHtml(a.text)}</span>
+                      <span class="qs-chip qs-chip--yellow">${this.escapeHtml(a.timeLabel)}</span>
+                    </li>`).join('')}
+                </ol>` : '<p class="qs-help">Nessuna risposta ancora inviata.</p>'}
+            </div>` : ''}
+
+          ${actionsHtml}
+        </div>`);
+    },
 
     renderMasterHalloweenPanel() {
       const root = document.getElementById('qsMasterEvent');
       if (!root || !this.qsIsMaster()) return;
       const event = typeof CURRENT_EVENT !== 'undefined' ? CURRENT_EVENT : null;
+
+      if (event && event.active && event.type === 'advent') {
+        this.qsRenderMasterAdvent(root, event);
+        return;
+      }
 
       if (!event || !event.active) {
         root.innerHTML = `

@@ -273,14 +273,194 @@
     },
 
     // ============================================================
-    // EVENTO
+    // EVENTO (HALLOWEEN / CALENDARIO DELL'AVVENTO)
     // ============================================================
+
+    qsAdventSeenKey(day) {
+      const who = (this.currentUser && this.currentUser.username) || 'ospite';
+      return `qs_adv_seen_${who}_${day}`;
+    },
+
+    qsIsAdventSeen(day) {
+      try { return localStorage.getItem(this.qsAdventSeenKey(day)) === '1'; } catch (e) { return false; }
+    },
+
+    qsMarkAdventSeen(day) {
+      try { localStorage.setItem(this.qsAdventSeenKey(day), '1'); } catch (e) {}
+    },
+
+    qsOpenAdventDay(day, fromGrid = false) {
+      const d = Number(day);
+      if (!this.isAdventDayUnlocked(d)) return;
+      const firstOpen = !this.qsIsAdventSeen(d);
+      this.qsMarkAdventSeen(d);
+      this._qsOpenAdventDay = d;
+
+      if (firstOpen) {
+        this.playSound('coin');
+        this.fireConfetti();
+        if (fromGrid) {
+          const btn = document.querySelector(`[data-qs-adv-door="${d}"]`);
+          if (btn) {
+            btn.classList.remove('qs-adv-door--new');
+            btn.classList.add('is-unwrapping');
+            const badge = btn.querySelector('.qs-adv-new-tag');
+            if (badge) badge.remove();
+          }
+        }
+      } else {
+        this.playSound('click');
+      }
+
+      this.qsPaintAdventModal(d);
+      this.openModal('adventDayModal');
+    },
+
+    qsPaintAdventModal(day) {
+      const body = document.getElementById('adventDayModalBody');
+      if (!body) return;
+      const d = this.getAdventDayConfig(day);
+      if (!d || !this.isAdventDayUnlocked(d.day)) {
+        body.innerHTML = '';
+        return;
+      }
+
+      const closed = this.isAdventDayClosed(d.day);
+      const actions = toList(d.actions);
+      const myName = this.currentUser ? this.currentUser.username : '';
+      const answers = d.quiz ? this.getAdventQuizAnswers(d.day) : [];
+      const myAnswer = myName ? answers.find(a => a.username === myName) : null;
+      const isMaster = this.qsIsMaster();
+
+      body.innerHTML = `
+        <div class="qs-adv-modal-head">
+          ${this.qsSticker(d.icon || '🎄', 'lg')}
+          <div>
+            <div class="qs-adv-modal-meta">
+              <span class="qs-chip qs-chip--yellow">Casella ${d.day} / 24</span>
+              <span class="qs-chip">${this.escapeHtml(d.date)}</span>
+              <span class="qs-chip${closed ? ' qs-chip--ok' : ''}">${closed ? 'Risolta' : this.escapeHtml(d.tag || 'Aperta')}</span>
+            </div>
+            <h2 class="qs-modal-title" id="qsAdventTitle">${this.escapeHtml(d.title)}</h2>
+          </div>
+        </div>
+        <p class="qs-adv-modal-desc">${this.escapeHtml(d.desc)}</p>
+        ${actions.length ? `
+          <ul class="qs-adv-actions" role="list">
+            ${actions.map(a => `
+              <li class="qs-adv-action-row">
+                <span class="qs-adv-action-label">${this.escapeHtml(a.label)}</span>
+                ${this.qsPoints(a.pt)}
+              </li>`).join('')}
+          </ul>` : ''}
+        ${d.quiz ? `
+          <div class="qs-adv-quiz-box">
+            <h3 class="qs-adv-quiz-title">${this.qsIcon('lightning', 'fill')}<span>Quiz Lampo in diretta</span></h3>
+            <p class="qs-adv-quiz-prompt">${this.escapeHtml(d.quiz.prompt)}</p>
+            ${myAnswer ? `
+              <div class="qs-adv-quiz-sent">
+                Risposta inviata alle <b>${this.escapeHtml(myAnswer.timeLabel)}</b>: «${this.escapeHtml(myAnswer.text)}»
+              </div>` : `
+              <form class="qs-adv-quiz-form" onsubmit="event.preventDefault(); app.qsSubmitAdventQuiz(${d.day})">
+                <input type="text" id="qsAdvQuizInput" class="qs-input" placeholder="${this.escapeHtml(d.quiz.placeholder || 'Scrivi la tua risposta...')}" autocomplete="off" required>
+                <button type="submit" class="qs-btn qs-btn--primary qs-btn--block">${this.qsIcon('paper-plane-tilt', 'fill')}<span>Prenotati e invia risposta</span></button>
+              </form>`}
+            ${isMaster && answers.length ? `
+              <div class="qs-adv-quiz-list">
+                <b>Ordine di arrivo (${answers.length}):</b>
+                ${answers.map((a, i) => `<div>${i + 1}° · <b>${this.escapeHtml(a.username)}</b> (${this.escapeHtml(a.timeLabel)}): ${this.escapeHtml(a.text)}</div>`).join('')}
+              </div>` : ''}
+          </div>` : `
+          <button type="button" class="qs-btn qs-btn--primary qs-btn--block" onclick="app.closeAllModals(); app.openNewReportModal && document.getElementById('btnOpenNewReportModal')?.click()">
+            ${this.qsIcon('camera', 'fill')}<span>Manda una prova in Bacheca</span>
+          </button>`}`;
+    },
+
+    qsSubmitAdventQuiz(day) {
+      const inp = document.getElementById('qsAdvQuizInput');
+      if (!inp) return;
+      this.submitAdventQuizAnswer(day, inp.value).then(ok => {
+        if (ok) this.qsPaintAdventModal(day);
+      });
+    },
+
+    qsRenderAdvent(root, event) {
+      const days = toList(event.days);
+      const order = Array.isArray(event.gridOrder) && event.gridOrder.length === days.length
+        ? event.gridOrder
+        : days.map(d => d.day);
+      const unlockedDays = days.filter(d => this.isAdventDayUnlocked(d.day));
+      const newDays = unlockedDays.filter(d => !this.qsIsAdventSeen(d.day));
+      const latestDay = newDays.length
+        ? newDays[newDays.length - 1]
+        : (unlockedDays.length ? unlockedDays[unlockedDays.length - 1] : null);
+      const clean = t => this.escapeHtml(QSLogic.stripLeadingEmoji(t || ''));
+
+      const doorsHtml = order.map(num => {
+        const d = days.find(x => x.day === num);
+        if (!d) return '';
+        const unlocked = this.isAdventDayUnlocked(d.day);
+        const closed = this.isAdventDayClosed(d.day);
+        const seen = unlocked && this.qsIsAdventSeen(d.day);
+        const isNew = unlocked && !seen;
+
+        if (!unlocked) {
+          return `
+            <div class="qs-adv-door qs-adv-door--locked" aria-label="Casella ${d.day}, sigillata">
+              <span class="qs-adv-num">${d.day}</span>
+              <span>${this.qsIcon('lock-simple', 'fill')}</span>
+              <span class="qs-adv-door-date">Sigillata</span>
+            </div>`;
+        }
+
+        return `
+          <button type="button" class="qs-adv-door${isNew ? ' qs-adv-door--new' : ''}${closed ? ' qs-adv-door--closed' : ''}" data-qs-adv-door="${d.day}" onclick="app.qsOpenAdventDay(${d.day}, true)">
+            ${isNew ? '<span class="qs-adv-new-tag">Nuova!</span>' : ''}
+            <span class="qs-adv-num">${d.day}</span>
+            <span class="qs-adv-door-icon" aria-hidden="true">${this.escapeHtml(d.icon || '🎄')}</span>
+            ${closed
+              ? `<span class="qs-adv-done-tag">${this.qsIcon('check', 'bold')}Risolta</span>`
+              : `<span class="qs-adv-door-date">${this.escapeHtml(d.date)}</span>`}
+          </button>`;
+      }).join('');
+
+      this.qsPaint(root, `
+        <div class="qs-stage qs-adv-stage">
+          <span class="qs-badge-sticker">${clean(event.badge)}</span>
+          <h3 class="qs-ev-title">${clean(event.titolo)}</h3>
+          <span class="qs-chip qs-chip--yellow">${this.escapeHtml(event.dateLabel || '')}</span>
+          <p class="qs-ev-text">${this.escapeHtml(event.intro || '')}</p>
+          <div class="qs-adv-stats">
+            <span class="qs-chip qs-chip--ok">${this.qsIcon('gift', 'fill')}Sbloccate: ${unlockedDays.length} / ${days.length}</span>
+            ${newDays.length ? `<span class="qs-chip qs-chip--yellow">${this.qsIcon('sparkle', 'fill')}Da scartare: ${newDays.length}</span>` : ''}
+          </div>
+          ${latestDay ? `
+            <button type="button" class="qs-btn qs-btn--primary qs-adv-quick" onclick="app.qsOpenAdventDay(${latestDay.day}, false)">
+              ${this.qsIcon(newDays.length ? 'gift' : 'star', 'fill')}
+              <span>${newDays.length ? `Scarta la casella #${latestDay.day}` : `Rivedi l'ultima casella (#${latestDay.day})`}</span>
+            </button>` : ''}
+        </div>
+        <div class="qs-adv-grid" role="list" aria-label="Caselle del Calendario dell'Avvento">
+          ${doorsHtml}
+        </div>`);
+
+      // Se la modale di una casella è aperta, aggiornala in diretta (es. dopo invio Quiz Lampo)
+      const modal = document.getElementById('adventDayModal');
+      if (modal && modal.classList.contains('active') && this._qsOpenAdventDay) {
+        this.qsPaintAdventModal(this._qsOpenAdventDay);
+      }
+    },
 
     renderEvent() {
       const root = this.qsScreenRoot('tab-evento', 'qs-event');
       if (!root) return;
       const event = typeof CURRENT_EVENT !== 'undefined' ? CURRENT_EVENT : null;
       const clean = t => this.escapeHtml(QSLogic.stripLeadingEmoji(t || ''));
+
+      if (event && event.active && event.type === 'advent') {
+        this.qsRenderAdvent(root, event);
+        return;
+      }
 
       if (!event || !event.active) {
         this.qsPaint(root, `

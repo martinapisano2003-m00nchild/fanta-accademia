@@ -175,6 +175,7 @@ class QuizShowApp extends FantaApp {
     if (eventChip) eventChip.hidden = typeof CURRENT_EVENT !== 'undefined' && !!CURRENT_EVENT.active;
 
     this.qsRenderSoundItem();
+    this.qsRenderSnowItem();
   }
 
   qsRenderSoundItem() {
@@ -184,6 +185,19 @@ class QuizShowApp extends FantaApp {
     btn.setAttribute('aria-pressed', String(on));
     btn.innerHTML = `<span class="qs-row-icon">${this.qsIcon(on ? 'speaker-high' : 'speaker-slash')}</span>`
       + `<span class="qs-row-label">${on ? 'Suoni attivi' : 'Suoni spenti'}</span>`
+      + `<span class="qs-switch${on ? ' is-on' : ''}" aria-hidden="true"></span>`;
+  }
+
+  qsRenderSnowItem() {
+    const btn = document.getElementById('snowToggleBtn');
+    if (!btn) return;
+    const active = window.QSChristmas && window.QSChristmas.isActive();
+    btn.hidden = !active;
+    if (!active) return;
+    const on = window.QSChristmas.isSnowEnabled();
+    btn.setAttribute('aria-pressed', String(on));
+    btn.innerHTML = `<span class="qs-row-icon">${this.qsIcon('snowflake')}</span>`
+      + `<span class="qs-row-label">${on ? 'Neve attiva' : 'Neve spenta'}</span>`
       + `<span class="qs-switch${on ? ' is-on' : ''}" aria-hidden="true"></span>`;
   }
 
@@ -338,7 +352,10 @@ class QuizShowApp extends FantaApp {
 
   fireConfetti() {
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const colors = ['var(--qs-yellow)', 'var(--qs-tomato)', 'var(--qs-cobalt)', 'var(--qs-green)', 'var(--qs-card)'];
+    const xmas = window.QSChristmas && window.QSChristmas.isActive();
+    const colors = xmas
+      ? ['var(--qs-yellow)', 'var(--qs-tomato)', 'var(--qs-green)', 'var(--qs-card)']
+      : ['var(--qs-yellow)', 'var(--qs-tomato)', 'var(--qs-cobalt)', 'var(--qs-green)', 'var(--qs-card)'];
     const layer = document.createElement('div');
     layer.className = 'qs-confetti';
     layer.setAttribute('aria-hidden', 'true');

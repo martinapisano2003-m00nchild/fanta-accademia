@@ -458,39 +458,334 @@ const MASTER_TIPS = [
   }
 ];
 
-// 5.5 CONFIGURAZIONE EVENTO ATTIVO (MODULARE PER EVENTI FUTURI)
+// 5.5 CONFIGURAZIONE EVENTO ATTIVO (CALENDARIO DELL'AVVENTO 2026)
 const CURRENT_EVENT = {
-  id: "halloween-2026",
-  active: false, // Disattivato post-Halloween
-  titolo: "Evento Halloween (Concluso)",
-  dateLabel: "30 e 31 Ottobre 2026",
-  bannerText: "Edizione Primo Semestre 2026 in corso",
-  badge: "🔒 EVENTO CONCLUSO",
-  intro: "L'Evento Speciale di Halloween 2026 si è concluso! Tutti i punti bonus e malus assegnati sono stati registrati nella classifica live. Questa sezione rimane bloccata in attesa del prossimo evento speciale del Fanta-Accademia!",
-  bonus: [
-    { id: "madween", nome: "Madween", pt: 200, desc: "Si presenta al Madween del 30 Ottobre", icon: "🎃" },
-    { id: "costume", nome: "Vestito di Halloween", pt: 150, desc: "Si presenta al Madween in costume", icon: "🧛" },
-    { id: "gang", nome: "Organizzazione Criminale", pt: 80, desc: "Due o più colleghi con lo stesso tema nel costume", icon: "👥" },
-    { id: "paparazzi", nome: "Paparazzi", pt: 200, desc: "Uno sconosciuto chiede di farsi una foto insieme", icon: "📸" },
-    { id: "side-quest", nome: "Side Quest", pt: 20, desc: "Chiede ad altre persone in costume di farsi una foto insieme", icon: "🤝" },
-    { id: "sobrieta", nome: "Sobrietà", pt: 40, desc: "Non tocca nemmeno un goccio di alcool", icon: "🥤" },
-    { id: "notte-giovane", nome: "La notte è giovane", pt: 100, desc: "Finito il Mad, continua a festeggiare in un'altra location", icon: "🌙" },
-    { id: "doppio-costume", nome: "Doppio Costume", pt: 100, desc: "Si presenta in costume sia il 30 che il 31", icon: "🎭" },
-    { id: "compagnia-31", nome: "Halloween in compagnia", pt: 150, desc: "Passa il 31 Ottobre con altri tre, o più, colleghi", icon: "👯" },
-    { id: "spirito-festivo", nome: "Spirito festivo", pt: 100, desc: "Rimane a casa e apre ai bambini che fanno Dolcetto o Scherzetto", icon: "🍬" }
-  ],
-  malus: [
-    { id: "sgravato", nome: "Sgravato", pt: -100, desc: "Si ubriaca in modo evidente", icon: "🥴" },
-    { id: "devastazione", nome: "Devastazione", pt: -30, desc: "Il costume si rompe o il trucco si rovina in modo evidente", icon: "💔" },
-    { id: "ritardatario", nome: "Ritardat(ari)o", pt: -30, desc: "Arriva per ultimo al Madween", icon: "⏰" }
-  ],
-  specialTeam: {
-    id: "thriller",
-    nome: "Inizio con Thriller di Michael Jackson",
-    pt: 100,
-    desc: "100pt direttamente nelle squadre dei presenti al Madween se la serata inizia con Thriller di Michael Jackson",
-    icon: "🧟"
-  }
+  id: "avvento-2026",
+  type: "advent",
+  active: true,
+  christmasAnimations: true, // Impostare a false a gennaio per spegnere neve, luci e coriandoli natalizi
+  titolo: "Calendario dell'Avvento 2026",
+  dateLabel: "1 – 24 Dicembre 2026",
+  bannerText: "Speciale Dicembre · 24 caselle a sorpresa!",
+  badge: "🎄 EVENTO SPECIALE",
+  intro: "24 sportelli sigillati in ordine sparso come un vero calendario dell'Avvento! Il Master sblocca le caselle giorno per giorno: scopri la missione, invia le prove in Bacheca o prenota per primo la tua risposta nei Quiz Lampo!",
+  gridOrder: [14, 3, 21, 8, 19, 1, 11, 24, 6, 16, 4, 22, 9, 13, 2, 18, 23, 7, 15, 10, 20, 5, 17, 12],
+  days: [
+    {
+      day: 1,
+      date: "1 Dic · Mar",
+      tag: "Ritardo Master",
+      icon: "⏰",
+      title: "La Master è in ritardo!",
+      desc: "Il Calendario doveva uscire il 1° dicembre e invece parte in ritardo: -100 pt automatici a Martina (e a chi l'ha schierata in squadra)!",
+      actions: [
+        { id: "d1-martina-late", label: "Martina in ritardo sul Calendario", pt: -100, target: "collega", allowedIds: ["collega-martina"], defaultSelectedIds: ["collega-martina"] }
+      ]
+    },
+    {
+      day: 2,
+      date: "2 Dic · Mer",
+      tag: "Lezione",
+      icon: "🧣",
+      title: "Codice Rosso (e Oro)",
+      desc: "+60 pt a ogni docente schierato che si presenta a lezione con un dettaglio rosso, verde o dorato. +100 pt se è Gucci o Borsetta a notare/commentare un outfit!",
+      actions: [
+        { id: "d2-doc-festivo", label: "Docente con dettaglio rosso/verde/oro", pt: 60, target: "docente" },
+        { id: "d2-gucci-borsetta", label: "Gucci o Borsetta nota l'outfit", pt: 100, target: "docente", allowedIds: ["gucci", "borsetta"] }
+      ]
+    },
+    {
+      day: 3,
+      date: "3 Dic · Gio",
+      tag: "Lezione",
+      icon: "🎄",
+      title: "Grinch vs Spirito Natalizio",
+      desc: "+70 pt al docente che nomina per primo le vacanze o il Natale a lezione. -60 pt a chi invece minaccia bocciature, revisioni dure o esami sotto le feste!",
+      actions: [
+        { id: "d3-spirito", label: "Docente nomina Natale / vacanze", pt: 70, target: "docente" },
+        { id: "d3-grinch", label: "Docente minaccia esami o bocciature", pt: -60, target: "docente" }
+      ]
+    },
+    {
+      day: 4,
+      date: "4 Dic · Ven",
+      tag: "Pre-Ponte",
+      icon: "🧳",
+      title: "Venerdì di Fuga",
+      desc: "+80 pt al docente che chiude la lezione almeno 30 minuti prima per il ponte. +70 pt al collega schierato che arriva in aula già con valigia o borsone da viaggio!",
+      actions: [
+        { id: "d4-doc-fuga", label: "Docente chiude 30+ min prima", pt: 80, target: "docente" },
+        { id: "d4-col-valigia", label: "Collega già pronto a partire con borsone", pt: 70, target: "collega" }
+      ]
+    },
+    {
+      day: 5,
+      date: "5 Dic · Sab",
+      tag: "Sabato",
+      icon: "📸",
+      title: "Sfida Foto #1: Stato Natalizio",
+      desc: "Niente lezioni! Pubblica in Bacheca la foto del tuo albero/addobbo in casa (o della desolazione totale senza decorazioni): +50 pt a chi partecipa, +120 pt alla foto più bella o assurda!",
+      actions: [
+        { id: "d5-partecipa", label: "Partecipazione Sfida Foto", pt: 50, target: "coach" },
+        { id: "d5-vincitore", label: "Foto migliore/più assurda (Master)", pt: 120, target: "coach" }
+      ]
+    },
+    {
+      day: 6,
+      date: "6 Dic · Dom",
+      tag: "Domenica",
+      icon: "🏠",
+      title: "Domenica Fuori Sede",
+      desc: "+80 pt se i coinquilini (Marco/Leryn/Davi/Kiril o Erika/Moka) postano in Bacheca un pranzo o cena domenicale insieme! -50 pt al collega schierato che ammette di essersi svegliato dopo le 13:00.",
+      actions: [
+        { id: "d6-coinquilini-col", label: "Coinquilini a pranzo/cena insieme (Collega)", pt: 80, target: "collega", allowedIds: ["collega-marco", "collega-leryn", "collega-kiril", "collega-erika"] },
+        { id: "d6-coinquilini-coach", label: "Coinquilini a pranzo/cena insieme (Allenatori)", pt: 80, target: "coach", allowedIds: ["Marco", "Leryn", "Davi", "Kiril", "Erika", "Moka"] },
+        { id: "d6-dorme", label: "Collega svegliato dopo le 13:00", pt: -50, target: "collega" }
+      ]
+    },
+    {
+      day: 7,
+      date: "7 Dic · Lun",
+      tag: "Ponte",
+      icon: "⚡",
+      title: "Quiz Lampo #1: La Lore del Fanta",
+      desc: "Ponte dell'Immacolata! Rispondi qui sotto più veloce di tutti alla domanda del Master sul regolamento e sulle bio dei personaggi: +120 pt al 1°, +80 pt al 2°, +50 pt al 3°!",
+      quiz: {
+        prompt: "Quale docente, secondo la sua bio ufficiale, riuscirebbe a paragonare 'Frankenstein' di Mary Shelley ai token dell'Intelligenza Artificiale?",
+        placeholder: "Scrivi il nome esatto del docente e invia subito..."
+      },
+      actions: [
+        { id: "d7-quiz-1", label: "1° posto Quiz Lampo #1", pt: 120, target: "coach" },
+        { id: "d7-quiz-2", label: "2° posto Quiz Lampo #1", pt: 80, target: "coach" },
+        { id: "d7-quiz-3", label: "3° posto Quiz Lampo #1", pt: 50, target: "coach" }
+      ]
+    },
+    {
+      day: 8,
+      date: "8 Dic · Mar",
+      tag: "Immacolata",
+      icon: "✨",
+      title: "Miracolo dell'Immacolata",
+      desc: "Jolly Raro (+200 pt) se Masi o Nicole compaiono davvero a Sassari o sorprendono tutti dal vivo! +70 pt ai colleghi o allenatori che postano in Bacheca un momento festivo dell'8 dicembre.",
+      actions: [
+        { id: "d8-miracolo", label: "Miracolo Masi/Nicole a Sassari!", pt: 200, target: "collega", allowedIds: ["collega-masi", "collega-nicole"] },
+        { id: "d8-festa-col", label: "Momento festivo dell'8 Dicembre (Collega)", pt: 70, target: "collega" },
+        { id: "d8-festa-coach", label: "Momento festivo dell'8 Dicembre (Allenatori)", pt: 70, target: "coach" }
+      ]
+    },
+    {
+      day: 9,
+      date: "9 Dic · Mer",
+      tag: "Lezione",
+      icon: "☕",
+      title: "Sopravvissuti al Ponte",
+      desc: "-70 pt a ogni docente schierato che annulla la lezione post-ponte o arriva con oltre 25 minuti di ritardo. +70 pt al collega schierato che si presenta puntuale alla prima ora!",
+      actions: [
+        { id: "d9-doc-ritardo", label: "Docente annulla o arriva 25+ min tardi", pt: -70, target: "docente" },
+        { id: "d9-col-puntuale", label: "Collega puntuale alla prima ora", pt: 70, target: "collega" }
+      ]
+    },
+    {
+      day: 10,
+      date: "10 Dic · Gio",
+      tag: "Lezione",
+      icon: "🖥️",
+      title: "Cortocircuito in Laboratorio",
+      desc: "+80 pt se un docente (specialmente nei laboratori tech) ha un guasto con Mac, stampanti 3D, proiettore o IA in aula! -50 pt se invece la lezione scorre senza alcun intoppo tecnico.",
+      actions: [
+        { id: "d10-guasto", label: "Guasto tecnico / intoppo tech a lezione", pt: 80, target: "docente" },
+        { id: "d10-liscio", label: "Tutto liscio senza intoppi (sospetto)", pt: -50, target: "docente", allowedIds: ["nuvoloni", "rob-stampa", "peter", "foglio-di-carta", "il-bassista"] }
+      ]
+    },
+    {
+      day: 11,
+      date: "11 Dic · Ven",
+      tag: "Lezione",
+      icon: "🍬",
+      title: "Setta, Peluche & Convivio",
+      desc: "+90 pt al docente che porta cibo/dolci o organizza un pranzo/reclutamento in aula. +70 pt se Bea sfoggia almeno 3 peluche/portachiavi sulla borsa o Mar offre un brindisi!",
+      actions: [
+        { id: "d11-doc-convivio", label: "Docente porta cibo/dolci o recluta", pt: 90, target: "docente" },
+        { id: "d11-bea-mar", label: "Bea (peluche) o Mar (brindisi)", pt: 70, target: "collega", allowedIds: ["collega-bea", "collega-mar"] }
+      ]
+    },
+    {
+      day: 12,
+      date: "12 Dic · Sab",
+      tag: "Sabato",
+      icon: "🕵️",
+      title: "Quiz Lampo #2: Chi è in Onda?",
+      desc: "Sfida del sabato! Decifra i 3 indizi del Master sul personaggio misterioso e invia la risposta qui sotto prima degli altri: +120 pt al 1°, +80 pt al 2°, +50 pt al 3°!",
+      quiz: {
+        prompt: "3 Indizi: 1) Costa 22 CFA. 2) Cita spesso una celebre artista sarda insieme a una serie Netflix degli anni '80. 3) Ha un legame molto stretto con la Master. Chi è?",
+        placeholder: "Scrivi il nome del personaggio e premi il bottone..."
+      },
+      actions: [
+        { id: "d12-quiz-1", label: "1° posto Quiz Lampo #2", pt: 120, target: "coach" },
+        { id: "d12-quiz-2", label: "2° posto Quiz Lampo #2", pt: 80, target: "coach" },
+        { id: "d12-quiz-3", label: "3° posto Quiz Lampo #2", pt: 50, target: "coach" }
+      ]
+    },
+    {
+      day: 13,
+      date: "13 Dic · Dom",
+      tag: "Domenica",
+      icon: "⚔️",
+      title: "Guerra tra Case & Pendolari",
+      desc: "Sfida foto domenicale tra Casa Marco-Leryn-Davi-Kiril, Casa Erika-Moka e i restanti allenatori! La fazione con la foto più epica in Bacheca prende +120 pt a testa (+40 pt a chi partecipa)!",
+      actions: [
+        { id: "d13-vincente", label: "Fazione vincitrice della sfida", pt: 120, target: "coach" },
+        { id: "d13-partecipa", label: "Partecipazione altre fazioni", pt: 40, target: "coach" }
+      ]
+    },
+    {
+      day: 14,
+      date: "14 Dic · Lun",
+      tag: "Lezione",
+      icon: "🎭",
+      title: "Delirio Filosofico Pre-Natalizio",
+      desc: "+90 pt a ogni docente che parte in una digressione filosofica, cinematografica o musicale di oltre 10 minuti. +140 pt se cita Maria Lai, Stranger Things, Mary Shelley o un videoclip!",
+      actions: [
+        { id: "d14-digressione", label: "Digressione epica 10+ min", pt: 90, target: "docente" },
+        { id: "d14-combo", label: "Citazione leggendaria (Lai/Shelley/MTV)", pt: 140, target: "docente", allowedIds: ["il-marito-di-martina", "ponzi-ponzi", "piton", "borsetta"] }
+      ]
+    },
+    {
+      day: 15,
+      date: "15 Dic · Mar",
+      tag: "Lezione",
+      icon: "💔",
+      title: "Revisione di Sangue (o Miracolo)",
+      desc: "-90 pt al docente che boccia o distrugge un elaborato a pochi giorni da Natale. +110 pt se invece elogia pubblicamente il lavoro di uno studente!",
+      actions: [
+        { id: "d15-boccia", label: "Docente distrugge revisione/progetto", pt: -90, target: "docente" },
+        { id: "d15-elogia", label: "Docente elogia pubblicamente", pt: 110, target: "docente" }
+      ]
+    },
+    {
+      day: 16,
+      date: "16 Dic · Mer",
+      tag: "Lezione",
+      icon: "🍵",
+      title: "Caffè Pagato o Memoria Corta",
+      desc: "+70 pt al collega schierato che offre caffè o merenda in Accademia a un altro giocatore. -60 pt a chi resta vittima della macchinetta o dimentica materiale importante a casa!",
+      actions: [
+        { id: "d16-caffe", label: "Collega offre caffè / merenda", pt: 70, target: "collega" },
+        { id: "d16-dimentica", label: "Vittima macchinetta o dimentica materiale", pt: -60, target: "collega" }
+      ]
+    },
+    {
+      day: 17,
+      date: "17 Dic · Gio",
+      tag: "Lezione",
+      icon: "📚",
+      title: "Compiti per le Feste (o Tregua)",
+      desc: "+80 pt al docente che fa gli auguri alla classe e trasforma la lezione in chiacchiera libera. -90 pt a chi osa assegnare consegne o tavole per le vacanze di Natale!",
+      actions: [
+        { id: "d17-tregua", label: "Docente fa auguri e lezione relax", pt: 80, target: "docente" },
+        { id: "d17-compiti", label: "Docente assegna compiti per Natale", pt: -90, target: "docente" }
+      ]
+    },
+    {
+      day: 18,
+      date: "18 Dic · Ven",
+      tag: "Ultimo Giorno",
+      icon: "🔔",
+      title: "Campanella di Fine Anno",
+      desc: "Ultimo giorno di lezioni! +150 pt al docente che porta panettone/dolci o chiude prima il programma salutando tutti. +100 pt a ogni collega schierato presente fisicamente all'ultima giornata in Accademia!",
+      actions: [
+        { id: "d18-docente-dolci", label: "Docente porta dolci o chiude il programma", pt: 150, target: "docente" },
+        { id: "d18-collega-presente", label: "Collega presente all'ultimo giorno in aula", pt: 100, target: "collega" }
+      ]
+    },
+    {
+      day: 19,
+      date: "19 Dic · Sab",
+      tag: "Partenze",
+      icon: "🚂",
+      title: "Esodo di Natale",
+      desc: "Si scende a casa! +70 pt a chi pubblica in Bacheca la prova del proprio viaggio di ritorno (valigia esplosa, biglietto, selfie in treno/auto/nave). -60 pt a chi perde un mezzo o fa ritardo record!",
+      actions: [
+        { id: "d19-viaggio", label: "Prova viaggio pubblicata in Bacheca", pt: 70, target: "coach" },
+        { id: "d19-ritardo-col", label: "Ritardo record o mezzo perso (Collega)", pt: -60, target: "collega" },
+        { id: "d19-ritardo-coach", label: "Ritardo record o mezzo perso (Allenatore)", pt: -60, target: "coach" }
+      ]
+    },
+    {
+      day: 20,
+      date: "20 Dic · Dom",
+      tag: "Vacanze",
+      icon: "🏆",
+      title: "Quiz Lampo #3: L'Albo d'Oro 2026",
+      desc: "Tutti a casa! Domanda lampo sulla nostra stagione: prenota la tua risposta qui sotto prima degli altri per prendere +120 pt (1°), +80 pt (2°) o +50 pt (3°)!",
+      quiz: {
+        prompt: "Quanti CFA massimi aveva a disposizione ogni allenatore per comporre la squadra a inizio stagione, e quanto costa schierare Martina come Mascotte?",
+        placeholder: "Scrivi entrambi i numeri e invia al volo..."
+      },
+      actions: [
+        { id: "d20-quiz-1", label: "1° posto Quiz Lampo #3", pt: 120, target: "coach" },
+        { id: "d20-quiz-2", label: "2° posto Quiz Lampo #3", pt: 80, target: "coach" },
+        { id: "d20-quiz-3", label: "3° posto Quiz Lampo #3", pt: 50, target: "coach" }
+      ]
+    },
+    {
+      day: 21,
+      date: "21 Dic · Lun",
+      tag: "Vacanze",
+      icon: "🤣",
+      title: "Sfida Meme di Natale",
+      desc: "Pubblica in Bacheca un meme natalizio a tema Fanta-Accademia, docenti o sessione d'esami di gennaio: +60 pt a tutti i partecipanti, +140 pt al meme più geniale scelto dal Master!",
+      actions: [
+        { id: "d21-meme-partecipa", label: "Meme natalizio pubblicato", pt: 60, target: "coach" },
+        { id: "d21-meme-top", label: "Miglior Meme dell'Avvento (Master)", pt: 140, target: "coach" }
+      ]
+    },
+    {
+      day: 22,
+      date: "22 Dic · Mar",
+      tag: "Vacanze",
+      icon: "🗣️",
+      title: "La Domanda dei Parenti",
+      desc: "Racconta in Bacheca la frase più assurda ricevuta da un parente sull'Accademia ('Ma poi che lavoro fai?' / 'Disegni ancora?'): +80 pt alla migliore, +50 pt a chi partecipa, -50 pt a chi ha finto di studiare altro!",
+      actions: [
+        { id: "d22-best", label: "Testimonianza più assurda", pt: 80, target: "coach" },
+        { id: "d22-partecipa", label: "Racconto pubblicato in Bacheca", pt: 50, target: "coach" },
+        { id: "d22-finto", label: "Ha finto di studiare altro", pt: -50, target: "coach" }
+      ]
+    },
+    {
+      day: 23,
+      date: "23 Dic · Mer",
+      tag: "Antivigilia",
+      icon: "🎁",
+      title: "Regalo Sotto l'Albero vs Carbone",
+      desc: "+100 pt a chi posta in Bacheca il regalo più creativo o assurdo preparato/ricevuto. -100 pt di Carbone del Master a chi confessa o si fa sgamare ad aver ridotto tutti i regali al 23 dicembre!",
+      actions: [
+        { id: "d23-regalo", label: "Regalo più creativo/assurdo", pt: 100, target: "coach" },
+        { id: "d23-carbone-col", label: "Carbone: regali all'ultimo minuto (Collega)", pt: -100, target: "collega" },
+        { id: "d23-carbone-coach", label: "Carbone: regali all'ultimo minuto (Allenatore)", pt: -100, target: "coach" }
+      ]
+    },
+    {
+      day: 24,
+      date: "24 Dic · Gio",
+      tag: "Vigilia",
+      icon: "🥂",
+      title: "Gran Finale della Vigilia!",
+      desc: "Ultima casella! 1) Quiz Finale della Vigilia qui sotto (+250 pt 1°, +150 pt 2°, +100 pt 3°). 2) Foto brindisi/cenone/tombola in Bacheca (+100 pt a tutti, -80 pt per disastri in cucina o tombola persa clamorosamente)!",
+      quiz: {
+        prompt: "DOMANDA FINALE: Qual è l'unico collega del database a non avere né bonus né malus nelle sue Secret Rules ('Pace dei Sensi'), e quale docente vale ben +500 pt se esce dalla porta per sempre?",
+        placeholder: "Scrivi entrambi i nomi per il Gran Finale..."
+      },
+      actions: [
+        { id: "d24-quiz-1", label: "1° posto Quiz Vigilia", pt: 250, target: "coach" },
+        { id: "d24-quiz-2", label: "2° posto Quiz Vigilia", pt: 150, target: "coach" },
+        { id: "d24-quiz-3", label: "3° posto Quiz Vigilia", pt: 100, target: "coach" },
+        { id: "d24-brindisi", label: "Foto Brindisi/Cenone della Vigilia", pt: 100, target: "coach" },
+        { id: "d24-disastro", label: "Disastro cucina / Tombola persa male", pt: -80, target: "coach" }
+      ]
+    }
+  ]
 };
 
 // 6. AVVISI INIZIALI
