@@ -1,4 +1,6 @@
-/* Sistema temi: sceglie la pagina (index.html = Default, quizshow.html = Quiz Show).
+/* Sistema temi: Quiz Show e Quiz Show Notturno (stessa pagina, quizshow.html).
+   Il vecchio tema Default è stato tolto il 7 dicembre 2026: chi lo aveva scelto (anche se è ancora
+   salvato nel profilo o nel telefono) vede il Quiz Show, e index.html rimanda qui.
    UMD: window.FantaTheme nel browser, module.exports in Node (per i test). */
 (function (root, factory) {
   const api = factory(root);
@@ -6,8 +8,6 @@
   else root.FantaTheme = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (root) {
   const THEMES = [
-    { id: 'default', nome: 'Default', page: 'index.html',
-      descrizione: 'Il look scuro e viola di sempre.', colori: ['#8b5cf6', '#0c0919'] },
     { id: 'quizshow', nome: 'Quiz Show', page: 'quizshow.html',
       descrizione: 'Studio televisivo, presentatore e montepremi: si gioca in diretta!', colori: ['#2b4bff', '#ffd23f'] },
     { id: 'quizshow-notturno', nome: 'Quiz Show Notturno', page: 'quizshow.html',
@@ -114,24 +114,6 @@
     }
   }
 
-  // Scheda tema nel look del Default (riusa palette-grid / palette-card-btn).
-  function renderPickerDefault(active) {
-    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    return `
-      <div style="padding:8px 4px 4px;">
-        <label class="form-label" style="font-weight:700;color:#fff;">🎭 Scegli il tema</label>
-        <div class="palette-grid" style="grid-template-columns:repeat(2,1fr);">
-          ${THEMES.map(t => `
-            <button type="button" class="palette-card-btn ${t.id === active ? 'active' : ''}" onclick="FantaTheme.set('${t.id}')">
-              <span class="palette-color-preview" style="background:linear-gradient(135deg,${t.colori[0]} 50%,${t.colori[1]} 50%);"></span>
-              <span style="font-size:0.88rem;font-weight:700;">${esc(t.nome)}</span>
-              <span style="font-size:0.72rem;opacity:0.75;text-align:center;">${esc(t.descrizione)}</span>
-              ${t.id === active ? '<span style="font-size:0.7rem;color:#34d399;font-weight:800;">● ATTIVO</span>' : ''}
-            </button>`).join('')}
-        </div>
-      </div>`;
-  }
-
   // Scheda tema nel look Quiz Show (classi .qs-*): nome, descrizione, anteprima colori, segno di quello attivo.
   function renderPickerQuizShow(active) {
     const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -151,16 +133,13 @@
       </div>`;
   }
 
-  // Quale scheda usare: dove c'è il motore Quiz Show (window.QSLogic) la variante .qs-*, altrimenti il Default
-  function pickerVariant() { return root.QSLogic ? 'quizshow' : 'default'; }
-
   function openPicker() {
     const body = root.document && root.document.getElementById('themeModalBody');
     if (!body) return;
-    body.innerHTML = pickerVariant() === 'quizshow' ? renderPickerQuizShow(get()) : renderPickerDefault(get());
+    body.innerHTML = renderPickerQuizShow(get());
     if (root.app) root.app.openModal('themeModal');
   }
 
   return { THEMES, DEFAULT_THEME, STORAGE_KEY, resolve, redirectUrl, get, ensurePage,
-           syncFromProfile, set, applyVariant, openPicker, pickerVariant, renderPickerQuizShow, renderPickerDefault };
+           syncFromProfile, set, applyVariant, openPicker, renderPickerQuizShow };
 });

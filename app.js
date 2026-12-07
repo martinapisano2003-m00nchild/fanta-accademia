@@ -1600,7 +1600,15 @@ class FantaApp {
     const raw = (this.getAdventState().quizAnswers || {})[String(day)] || {};
     return Object.values(raw)
       .filter(a => a && a.username)
-      .sort((a, b) => (a.at || 0) - (b.at || 0));
+      .map(a => (typeof a.at === 'number' ? { ...a, timeLabel: this.formatQuizTime(a.at) } : a))
+      .sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));
+  }
+
+  // Ora di arrivo leggibile, con i decimi di secondo per distinguere risposte quasi simultanee
+  formatQuizTime(ms) {
+    const dt = new Date(ms);
+    const pad2 = n => String(n).padStart(2, '0');
+    return `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}:${pad2(dt.getSeconds())},${Math.floor(dt.getMilliseconds() / 100)}`;
   }
 
   getAdventDeployedCharIds() {
@@ -1760,30 +1768,41 @@ class FantaApp {
     const dayObj = this.getAdventDayConfig(d);
     if (!dayObj || !dayObj.quiz || !this.isAdventDayUnlocked(d)) return Promise.resolve(false);
 
-    const text = String(rawText || '').trim();
+    if (this.isAdventDayClosed(d)) {
+      this.showToast("🔒 Questo Quiz Lampo è già chiuso: le risposte non sono più accettate.", "info");
+      return Promise.resolve(false);
+    }
+
+    const text = String(rawText || '').trim().slice(0, 300);
     if (!text) {
       this.showToast("⚠️ Scrivi una risposta prima di inviare!", "danger");
       return Promise.resolve(false);
     }
 
-    const now = Date.now();
-    const dt = new Date(now);
-    const pad2 = n => String(n).padStart(2, '0');
-    const timeLabel = `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}:${pad2(dt.getSeconds())}`;
     const userKey = this.safeKey(this.currentUser.username);
     const ref = this.dbRef(`fanta_profiles/__advent__/quizAnswers/${d}/${userKey}`);
+    // L'ora di arrivo la mette il SERVER Firebase, non il telefono: un orologio sbagliato
+    // (o spostato apposta) non può più far passare qualcuno davanti agli altri.
+    const serverTime = (window.firebase && firebase.database && firebase.database.ServerValue)
+      ? firebase.database.ServerValue.TIMESTAMP
+      : Date.now();
 
-    return this.dbWrite(ref && ref.set({
-      username: this.currentUser.username,
-      text,
-      at: now,
-      timeLabel
-    })).then(ok => {
-      if (ok) {
-        this.playSound('coin');
-        this.showToast(`⚡ Risposta prenotata alle ${timeLabel}! Il Master controllerà l'ordine di arrivo.`, 'bonus');
+    // Transaction: vale solo la PRIMA risposta (un secondo invio non sovrascrive la prenotazione)
+    return this.dbWrite(ref && ref.transaction(cur => {
+      if (cur && cur.username) return; // già prenotato: nessuna modifica
+      return { username: this.currentUser.username, text, at: serverTime };
+    })).then(res => {
+      if (!res) return false;
+      const committed = res === true || !!res.committed;
+      const saved = res && res.snapshot ? res.snapshot.val() : null;
+      if (!committed) {
+        this.showToast("ℹ️ Avevi già inviato una risposta: vale la prima prenotazione.", "info");
+        return true;
       }
-      return ok;
+      const label = saved && typeof saved.at === 'number' ? this.formatQuizTime(saved.at) : '';
+      this.playSound('coin');
+      this.showToast(`⚡ Risposta prenotata${label ? ` alle ${label}` : ''}! Il Master controllerà l'ordine di arrivo.`, 'bonus');
+      return true;
     });
   }
 
@@ -2038,7 +2057,9 @@ class FantaApp {
             <div style="background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:12px;">
               <div style="font-size:0.82rem; font-weight:700; color:#fde68a; margin-bottom:6px;">⚡ ${this.escapeHtml(d.quiz.prompt)}</div>
               ${myAnswer ? `
-                <div style="font-size:0.8rem; color:#34d399; font-weight:700;">✅ Risposta inviata alle ${this.escapeHtml(myAnswer.timeLabel)}: "${this.escapeHtml(myAnswer.text)}"</div>
+                <div style="font-size:0.8rem; color:#34d399; font-weight:700;">✅ Risposta inviata alle ${this.escapeHtml(myAnswer.timeLabel || '…')}: "${this.escapeHtml(myAnswer.text)}"</div>
+              ` : closed ? `
+                <div style="font-size:0.8rem; color:var(--text-muted); font-weight:700;">🔒 Quiz chiuso: le risposte non sono più accettate.</div>
               ` : `
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
                   <input type="text" id="defAdvQuiz_${d.day}" class="form-control" placeholder="${this.escapeHtml(d.quiz.placeholder || 'La tua risposta...')}" style="flex:1; min-width:160px;">
@@ -3844,7 +3865,7 @@ class FantaApp {
       });
     }
 
-    // Apertura da notifica/link con #sezione (es. index.html#social)
+    // Apertura da notifica/link con #sezione (es. quizshow.html#social)
     window.addEventListener('hashchange', () => this.openTabFromLink(location.hash.replace('#', '')));
     if (location.hash) setTimeout(() => this.openTabFromLink(location.hash.replace('#', '')), 600);
 
@@ -3926,7 +3947,7 @@ class FantaApp {
 
     if (Notification.permission === 'granted') {
       this.showToast("🔔 Le notifiche sono già attive sul tuo dispositivo!", "info");
-      this.sendSystemNotification("🔔 Fanta-Accademia 2026", "Le notifiche sono già configurate e attive!", "./index.html", "test-notif");
+      this.sendSystemNotification("🔔 Fanta-Accademia 2026", "Le notifiche sono già configurate e attive!", "./quizshow.html", "test-notif");
       return;
     }
 
@@ -3945,7 +3966,7 @@ class FantaApp {
         this.sendSystemNotification(
           "🔔 Fanta-Accademia 2026",
           "Riceverai notifiche sul telefono per nuove segnalazioni, commenti ed esiti del Master!",
-          "./index.html",
+          "./quizshow.html",
           "welcome-notif"
         );
       } else {
@@ -3958,7 +3979,7 @@ class FantaApp {
     }
   }
 
-  sendSystemNotification(title, body, url = './index.html', tag = 'fanta') {
+  sendSystemNotification(title, body, url = './quizshow.html', tag = 'fanta') {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
 
     const options = {
@@ -3966,7 +3987,7 @@ class FantaApp {
       tag: tag || 'fanta-notif-' + Date.now(),
       renotify: true,
       icon: './icons/icon-192.png',
-      badge: './icons/icon-192.png',
+      badge: './icons/badge-96.png',
       data: { url }
     };
 
@@ -4013,7 +4034,7 @@ class FantaApp {
             this.sendSystemNotification(
               "📸 Nuova Segnalazione!",
               `${rep.autore} ha pubblicato: "${rep.titolo}" (${rep.personaggiNomi || rep.personaggioNome || 'Personaggio'})`,
-              "./index.html#social",
+              "./quizshow.html#social",
               "rep-" + rep.id
             );
             this.showToast(`📸 Nuova segnalazione pubblicata da <b>${esc(rep.autore)}</b>: ${esc(rep.titolo)}`, 'info');
@@ -4027,7 +4048,7 @@ class FantaApp {
           this.sendSystemNotification(
             "🎉 Segnalazione Approvata!",
             `Il Master ha approvato: "${rep.titolo}" (${Number(rep.punti) >= 0 ? '+' : ''}${rep.punti}pt)`,
-            "./index.html#social",
+            "./quizshow.html#social",
             "rep-status-" + rep.id
           );
           this.showToast(`🎉 Segnalazione convalidata dal Master: <b>${esc(rep.titolo)}</b> (${Number(rep.punti) >= 0 ? '+' : ''}${esc(rep.punti)}pt)`, 'success');
@@ -4042,7 +4063,7 @@ class FantaApp {
           this.sendSystemNotification(
             "💬 Nuovo Commento!",
             `${comm.autore} su "${rep.titolo}": "${comm.testo}"`,
-            "./index.html#social",
+            "./quizshow.html#social",
             "comment-" + cid
           );
           this.showToast(`💬 Nuovo commento di <b>${esc(comm.autore)}</b> su "${esc(rep.titolo)}"`, 'info');
@@ -4067,7 +4088,7 @@ class FantaApp {
           this.sendSystemNotification(
             "📢 Avviso del Master!",
             `${notice.titolo}: ${notice.testo}`,
-            "./index.html#home",
+            "./quizshow.html#home",
             "notice-" + notice.id
           );
           this.showToast(`📢 Nuovo avviso in Home: <b>${esc(notice.titolo)}</b>`, 'info');
@@ -4095,7 +4116,7 @@ class FantaApp {
           this.sendSystemNotification(
             "👑 Nuova Soffiata del Master!",
             `Nuovo suggerimento segreto per chi ha Martina in squadra: "${tip.titolo}"`,
-            "./index.html#soffiate",
+            "./quizshow.html#soffiate",
             "tip-" + tip.id
           );
           this.showToast(`👑 Nuova Soffiata del Master: <b>${esc(tip.titolo)}</b>`, 'bonus');

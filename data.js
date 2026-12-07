@@ -464,6 +464,7 @@ const CURRENT_EVENT = {
   type: "advent",
   active: true,
   christmasAnimations: true, // Impostare a false a gennaio per spegnere neve, luci e coriandoli natalizi
+  christmasUntil: "2027-01-06", // Dopo questa data le animazioni si spengono da sole
   titolo: "Calendario dell'Avvento 2026",
   dateLabel: "1 – 24 Dicembre 2026",
   bannerText: "Speciale Dicembre · 24 caselle a sorpresa!",
