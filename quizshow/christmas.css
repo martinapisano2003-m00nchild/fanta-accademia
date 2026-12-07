@@ -1,0 +1,694 @@
+/* ============================================================
+   FANTA-ACCADEMIA · STILE NATALIZIO & CALENDARIO DELL'AVVENTO
+   Modulo temporaneo e isolato: a gennaio basta disattivare
+   CURRENT_EVENT.christmasAnimations in data.js (o rimuovere questo file).
+   Usa solo le variabili --qs-* di quizshow.css e notturno.css.
+   ============================================================ */
+
+/* ============================================================
+   NATALE 2026 · "Paesaggio & riflessi" (proposta 5)
+   Tutto quello che segue fino a "Palco Avvento" è decorazione temporanea:
+   gli elementi li crea christmas.js solo se le animazioni sono attive
+   (si spengono da sole dopo il 6 gennaio 2027).
+   ============================================================ */
+
+/* ---------- Fiocchi di cristallo: scendono sempre verso il basso ----------
+   Livello 55: sopra il contenuto e la barra in basso, ma SOTTO finestre, fogli e avvisi
+   (90+), così non coprono mai domande e pulsanti. */
+
+.qs-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.qs-snow-flake {
+  position: absolute;
+  top: -30px;
+  left: var(--sx, 50%);
+  width: var(--sz, 14px);
+  height: var(--sz, 14px);
+  opacity: var(--so, 0.8);
+  filter: blur(var(--sb, 0px));
+  animation: qs-snow-fall var(--sd, 13s) linear var(--sl, 0s) infinite;
+}
+
+.qs-snow-flake svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: qs-snow-spin calc(var(--sd, 13s) * 0.9) linear infinite;
+}
+
+.qs-snow-flake path { stroke: #ffffff; }
+
+/* Sulla carta chiara un filo di blu intorno, altrimenti il bianco sparisce */
+:root:not([data-qs-tema="notturno"]) .qs-snow-flake svg {
+  filter: drop-shadow(0 0 1px rgba(43, 75, 255, 0.6));
+}
+
+:root[data-qs-snow="off"] .qs-snow,
+:root:not([data-qs-xmas="on"]) .qs-snow {
+  display: none;
+}
+
+@keyframes qs-snow-fall {
+  0%   { transform: translate3d(0, -30px, 0); }
+  33%  { transform: translate3d(var(--sw, 4px), 34vh, 0); }
+  66%  { transform: translate3d(calc(var(--sw, 4px) * -1), 70vh, 0); }
+  100% { transform: translate3d(0, 108vh, 0); }
+}
+
+@keyframes qs-snow-spin { to { transform: rotate(360deg); } }
+
+/* ---------- Paesaggio innevato dietro la pagina Evento ----------
+   Fisso in fondo allo schermo, dietro a tutto il contenuto. Per farlo vedere
+   lo sfondo a puntini passa dal <body> all'<html> solo mentre è visibile. */
+
+.qs-xmas-scene {
+  display: none;
+  position: fixed;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: clamp(220px, 44vh, 400px);
+  pointer-events: none;
+}
+
+:root[data-qs-scene="on"] .qs-xmas-scene { display: block; }
+:root[data-qs-scene="on"] { background: var(--qs-dots), var(--qs-paper); }
+:root[data-qs-scene="on"] body.qs { background: transparent; }
+
+.qs-xmas-scene svg { display: block; width: 100%; height: 100%; }
+.qs-xmas-scene .far  { fill: #dfe7f5; }
+.qs-xmas-scene .mid  { fill: #eef2fa; }
+.qs-xmas-scene .near { fill: #ffffff; }
+.qs-xmas-scene .tree { fill: #9fb3c8; }
+.qs-xmas-scene .tree.n { fill: #7f95ad; }
+:root[data-qs-tema="notturno"] .qs-xmas-scene .far  { fill: #2b2f5c; }
+:root[data-qs-tema="notturno"] .qs-xmas-scene .mid  { fill: #3a3f72; }
+:root[data-qs-tema="notturno"] .qs-xmas-scene .near { fill: #c9d3ec; }
+:root[data-qs-tema="notturno"] .qs-xmas-scene .tree { fill: #1d2146; }
+:root[data-qs-tema="notturno"] .qs-xmas-scene .tree.n { fill: #14173a; }
+
+/* Su schermi larghi il paesaggio resta della misura di un telefono e sfuma ai lati */
+@media (min-width: 640px) {
+  .qs-xmas-scene {
+    left: 50%;
+    right: auto;
+    width: 640px;
+    margin-left: -320px;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
+  }
+}
+
+/* ---------- Neve posata: una "coperta" irregolare sopra palco e caselle ----------
+   Disegnata 1:1 in pixel sulla misura vera di ogni elemento (christmas.js la ridisegna
+   se cambia la larghezza). Copre solo il bordo alto: mai numeri o scritte. */
+
+.qs-xmas-cap {
+  position: absolute;
+  left: calc(-4px - var(--qs-border-w));
+  right: calc(-4px - var(--qs-border-w));
+  top: calc(-12px - var(--qs-border-w));
+  height: 40px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.qs-adv-stage > .qs-xmas-cap {
+  left: calc(-4px - var(--qs-border-w-lg));
+  right: calc(-4px - var(--qs-border-w-lg));
+  top: calc(-12px - var(--qs-border-w-lg));
+}
+
+.qs-xmas-cap svg {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(1.5px 1.5px 0 var(--qs-ink));
+}
+
+.qs-xmas-cap .snow  { fill: #ffffff; }
+.qs-xmas-cap .shade { fill: none; stroke: #dbe3ff; stroke-width: 7px; stroke-linecap: round; stroke-linejoin: round; }
+.qs-xmas-cap .edge  { fill: none; stroke: var(--qs-ink); stroke-width: 2.5px; stroke-linejoin: round; }
+:root[data-qs-tema="notturno"] .qs-xmas-cap .snow  { fill: #eef2ff; }
+:root[data-qs-tema="notturno"] .qs-xmas-cap .shade { stroke: #b9c4ee; }
+
+/* Le caselle fanno spazio alla neve: un po' più d'aria sopra il numero e tra le file */
+.qs-adv-grid.qs-xmas-decked { row-gap: 18px; }
+.qs-adv-grid.qs-xmas-decked .qs-adv-door { padding-top: 17px; }
+.qs-adv-new-tag { z-index: 4; }
+
+/* ---------- Lucine a ondina sopra il palco ----------
+   Due ritmi: l'onda di luce (3.2s, a cascata) e il giro di colori (12s:
+   rosso → oro → verde → ghiaccio → rosa). Alone, riflesso sul palco e velo
+   sulla neve seguono colore e ritmo della propria lampadina. */
+
+.qs-adv-stage.qs-xmas-decked {
+  overflow: visible;
+  padding-top: 31px;
+}
+
+/* Le lampadine gialle del palco restano solo in basso: in alto ci sono neve e lucine */
+.qs-adv-stage.qs-xmas-decked::before {
+  background: radial-gradient(circle, var(--qs-yellow) 0 2.5px, transparent 3.5px) 0 100% / 16px 12px repeat-x;
+}
+.qs-adv-stage.qs-xmas-decked::after {
+  background: radial-gradient(circle, var(--qs-yellow) 0 2.5px, transparent 3.5px) 8px 100% / 16px 12px repeat-x;
+}
+
+/* L'etichetta "Evento speciale" scende dentro il palco, al centro, appena sotto l'ondina:
+   le lampadine più basse le passano DAVANTI sfiorandone solo il bordo alto, così la scritta resta intera */
+.qs-adv-stage.qs-xmas-decked .qs-badge-sticker {
+  position: relative;
+  top: auto;
+  right: auto;
+  z-index: 3;
+  transform: rotate(-2deg);
+}
+
+.qs-xmas-lights {
+  position: absolute;
+  z-index: 4;
+  height: 64px;
+  pointer-events: none;
+}
+
+.qs-xmas-lights svg { position: absolute; left: 0; top: 0; display: block; overflow: visible; }
+.qs-xmas-lights .wire { fill: none; stroke: var(--qs-ink); stroke-width: 2.2px; stroke-linecap: round; }
+.qs-xmas-lights .lb { animation: qs-lb-hue 12s linear infinite; animation-delay: var(--h); }
+.qs-xmas-lights .lb .glass { stroke: var(--qs-ink); stroke-width: 2px; }
+.qs-xmas-lights .lb .sock { fill: var(--qs-ink); }
+/* Spenta = vetro pastello (velo color carta), accesa = colore pieno */
+.qs-xmas-lights .lb .dim {
+  fill: var(--qs-paper);
+  opacity: 0.5;
+  animation: qs-lb-dim 3.2s ease-in-out infinite;
+  animation-delay: var(--l);
+}
+
+.qs-xmas-lights .halo {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  margin: -19px 0 0 -19px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, currentColor, transparent);
+  opacity: 0;
+  animation-name: qs-lb-halo, qs-lb-hue;
+  animation-duration: 3.2s, 12s;
+  animation-timing-function: ease-in-out, linear;
+  animation-iteration-count: infinite;
+  animation-delay: var(--l), var(--h);
+}
+
+:root:not([data-qs-tema="notturno"]) .qs-xmas-lights .halo { --halo: 0.35; }
+
+/* Riflesso SOFFUSO sul palco: ritagliato dentro il palco e fuso col blu (screen) */
+.qs-xmas-stagelight {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: calc(var(--qs-radius-lg) - var(--qs-border-w-lg));
+  pointer-events: none;
+}
+
+.qs-xmas-refl {
+  position: absolute;
+  width: 120px;
+  height: 110px;
+  margin-left: -60px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, currentColor, transparent);
+  mix-blend-mode: screen;
+  opacity: 0.05;
+  animation-name: qs-lb-refl, qs-lb-hue;
+  animation-duration: 3.2s, 12s;
+  animation-timing-function: ease-in-out, linear;
+  animation-iteration-count: infinite;
+  animation-delay: var(--l), var(--h);
+}
+
+:root[data-qs-tema="notturno"] .qs-xmas-refl { --peak: 0.5; }
+
+/* Velo colorato delle lucine sulla neve del palco, ritagliato sulla forma della neve */
+.qs-xmas-caplight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+
+.qs-xmas-caplight span {
+  position: absolute;
+  top: 0;
+  width: 64px;
+  height: 100%;
+  margin-left: -32px;
+  background: radial-gradient(closest-side, currentColor, transparent);
+  opacity: 0;
+  animation-name: qs-lb-capr, qs-lb-hue;
+  animation-duration: 3.2s, 12s;
+  animation-timing-function: ease-in-out, linear;
+  animation-iteration-count: infinite;
+  animation-delay: var(--l), var(--h);
+}
+
+@keyframes qs-lb-dim  { 0%, 100% { opacity: 0.5; } 45%, 55% { opacity: 0; } }
+@keyframes qs-lb-halo { 0%, 100% { opacity: 0; } 45%, 55% { opacity: var(--halo, 0.6); } }
+@keyframes qs-lb-refl { 0%, 100% { opacity: 0.05; } 45%, 55% { opacity: var(--peak, 0.38); } }
+@keyframes qs-lb-capr { 0%, 100% { opacity: 0; } 45%, 55% { opacity: 0.28; } }
+@keyframes qs-lb-hue {
+  0%, 12%  { color: #ff4f2e; }
+  20%, 32% { color: #ffd23f; }
+  40%, 52% { color: #7be38f; }
+  60%, 72% { color: #8fd3ff; }
+  80%, 92% { color: #ff8fd6; }
+  100%     { color: #ff4f2e; }
+}
+
+/* ---------- Palco Avvento ---------- */
+
+.qs-adv-stage {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 18px 22px;
+  margin-bottom: 16px;
+  color: var(--qs-on-stage);
+}
+
+/* Le etichette gialle e verdi sul palco tengono il testo scuro: altrimenti ereditano
+   il bianco del palco (nel tema chiaro era bianco su giallo, 1,4:1) */
+.qs-adv-stage :is(.qs-chip--yellow, .qs-chip--ok) { color: #151515; }
+
+.qs-adv-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.qs-adv-quick {
+  margin-top: 4px;
+}
+
+/* ---------- Griglia 24 caselle (ordine mescolato) ---------- */
+
+.qs-adv-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+@media (min-width: 440px) {
+  .qs-adv-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (min-width: 640px) {
+  .qs-adv-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.qs-adv-door {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 104px;
+  padding: 10px 8px;
+  border: var(--qs-border-w) solid var(--qs-ink);
+  border-radius: var(--qs-radius-md);
+  box-shadow: var(--qs-shadow-sm);
+  font-family: var(--qs-font-body);
+  text-align: center;
+  cursor: pointer;
+  color: var(--qs-ink);
+  background: var(--qs-card);
+  transition: transform 0.12s var(--qs-ease-out), box-shadow 0.12s ease;
+}
+
+.qs-adv-door:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.qs-adv-door--locked {
+  background:
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.08) 0 8px,
+      transparent 8px 16px
+    ),
+    var(--qs-cobalt);
+  color: var(--qs-on-stage);
+  cursor: default;
+  opacity: 0.9;
+}
+
+.qs-adv-door--locked:active {
+  transform: none;
+  box-shadow: var(--qs-shadow-sm);
+}
+
+.qs-adv-door--new {
+  background: var(--qs-yellow);
+  color: #151515;
+  box-shadow: var(--qs-shadow-md);
+  animation: qs-adv-pulse 1.8s ease-in-out infinite;
+}
+
+.qs-adv-door--closed {
+  background: var(--qs-card);
+  border-color: var(--qs-ink);
+  color: var(--qs-ink); /* vale anche se la casella è ancora "Nuova!": niente nero su fondo scuro nel Notturno */
+}
+
+.qs-adv-door.is-unwrapping {
+  animation: qs-adv-unwrap 0.55s var(--qs-ease-pop);
+}
+
+@keyframes qs-adv-pulse {
+  0%, 100% { transform: rotate(-1.2deg) scale(1); }
+  50% { transform: rotate(1.2deg) scale(1.03); }
+}
+
+@keyframes qs-adv-unwrap {
+  0% { transform: scale(0.85) rotate(-6deg); }
+  55% { transform: scale(1.1) rotate(3deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.qs-adv-num {
+  font: 400 22px/1 var(--qs-font-display);
+  letter-spacing: -0.02em;
+}
+
+.qs-adv-door--new .qs-adv-num,
+.qs-adv-door--locked .qs-adv-num {
+  font-size: 26px;
+}
+
+.qs-adv-door-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.qs-adv-door-date {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.85;
+  line-height: 1.15;
+}
+
+.qs-adv-new-tag {
+  position: absolute;
+  top: -8px;
+  right: -6px;
+  padding: 2px 7px;
+  border: 2px solid var(--qs-ink);
+  border-radius: 999px;
+  background: var(--qs-tomato);
+  color: #151515; /* 6:1 sul pomodoro (il bianco a 10px era 3,1:1) */
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  box-shadow: 1.5px 1.5px 0 var(--qs-ink);
+}
+
+.qs-adv-done-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--qs-green);
+  color: #151515;
+  border: 1.5px solid var(--qs-ink);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+/* ---------- Modale singola casella ---------- */
+
+.qs-adv-modal-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-right: 34px;
+}
+
+.qs-adv-modal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.qs-adv-modal-desc {
+  margin: 0 0 14px;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 500;
+}
+
+.qs-adv-actions {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+/* Giorni del Quiz Lampo: la domanda sta sopra, i punti sotto */
+.qs-adv-quiz-box + .qs-adv-actions {
+  margin: 14px 0 0;
+}
+
+.qs-adv-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 2px solid var(--qs-ink);
+  border-radius: var(--qs-radius-sm);
+  background: var(--qs-paper);
+}
+
+:root[data-qs-tema="notturno"] .qs-adv-action-row {
+  background: #1a1634;
+}
+
+.qs-adv-action-label {
+  font-weight: 700;
+  font-size: 14px;
+  min-width: 0;
+}
+
+.qs-adv-quiz-box {
+  padding: 14px;
+  border: var(--qs-border-w) solid var(--qs-ink);
+  border-radius: var(--qs-radius-md);
+  background: var(--qs-yellow);
+  color: #151515;
+  box-shadow: var(--qs-shadow-sm);
+}
+
+.qs-adv-quiz-title {
+  margin: 0 0 6px;
+  font: 400 16px/1.1 var(--qs-font-display);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qs-adv-quiz-prompt {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.qs-adv-quiz-form {
+  display: grid;
+  gap: 8px;
+}
+
+.qs-adv-quiz-form .qs-input {
+  background: #ffffff;
+  color: #151515;
+}
+
+.qs-adv-quiz-sent {
+  padding: 10px 12px;
+  border: 2px solid #151515;
+  border-radius: var(--qs-radius-sm);
+  background: var(--qs-green);
+  color: #151515;
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+.qs-adv-quiz-list {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 2px dashed rgba(21, 21, 21, 0.25);
+  font-size: 13px;
+}
+
+/* ---------- Pannello Master Avvento ---------- */
+
+.qs-madv-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.qs-madv-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+
+.qs-madv-days {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+@media (min-width: 520px) {
+  .qs-madv-days {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
+.qs-madv-daybtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 4px;
+  border: 2px solid var(--qs-ink);
+  border-radius: var(--qs-radius-sm);
+  background: var(--qs-paper);
+  color: var(--qs-ink);
+  font: 700 13px/1 var(--qs-font-body);
+  cursor: pointer;
+}
+
+:root[data-qs-tema="notturno"] .qs-madv-daybtn {
+  background: #1a1634;
+}
+
+:root[data-qs-tema="notturno"] .qs-madv-daybtn.is-unlocked { background: var(--qs-yellow); }
+:root[data-qs-tema="notturno"] .qs-madv-daybtn.is-closed { background: var(--qs-green); }
+
+.qs-madv-daybtn.is-unlocked {
+  background: var(--qs-yellow);
+  color: #151515;
+}
+
+.qs-madv-daybtn.is-closed {
+  background: var(--qs-green);
+  color: #151515;
+}
+
+.qs-madv-daybtn.is-selected {
+  outline: 3px solid var(--qs-cobalt);
+  outline-offset: 1px;
+  box-shadow: var(--qs-shadow-sm);
+}
+
+.qs-madv-box {
+  padding: 14px;
+  border: 2px solid var(--qs-ink);
+  border-radius: var(--qs-radius-md);
+  background: var(--qs-paper);
+  margin-bottom: 14px;
+}
+
+:root[data-qs-tema="notturno"] .qs-madv-box {
+  background: #1a1634;
+}
+
+.qs-madv-box-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.qs-madv-box-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qs-madv-act {
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 2px dashed var(--qs-rule);
+}
+
+.qs-madv-answers {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.qs-madv-ans {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 2px solid var(--qs-ink);
+  border-radius: var(--qs-radius-sm);
+  background: var(--qs-card);
+  font-size: 13.5px;
+}
+
+/* ---------- Risparmio animazioni ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .qs-snow { display: none !important; }
+  /* Lucine accese e ferme, con un riflesso leggero */
+  .qs-xmas-lights *, .qs-xmas-stagelight *, .qs-xmas-caplight * { animation: none !important; }
+  .qs-xmas-lights .lb .dim { opacity: 0; }
+  .qs-xmas-lights .halo { opacity: 0.3; }
+  .qs-xmas-refl { opacity: 0.2; }
+  .qs-adv-door--new { animation: none !important; }
+  .qs-adv-door.is-unwrapping { animation: none !important; }
+}
