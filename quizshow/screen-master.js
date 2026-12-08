@@ -116,7 +116,7 @@
                 </button>` : ''}
               <div class="qs-mpend-text">
                 <h4 class="qs-mpend-title">${this.escapeHtml(r.titolo)}</h4>
-                <p class="qs-vcard-meta">Segnalata da <b>${this.escapeHtml(r.autore || '?')}</b>${r.data ? ` · ${this.escapeHtml(this.qsFriendlyDate(r.data))}` : ''}</p>
+                <p class="qs-vcard-meta">Segnalata da <b>${this.escapeHtml(r.autore || '?')}</b>${r.data ? ` · ${this.escapeHtml(this.qsFriendlyDate(r.data))}` : ''}${this.qsEditedTag(r)}</p>
               </div>
               <span class="qs-mpend-prop"><span class="qs-visually-hidden">Punti proposti: </span>${this.qsPoints(r.punti)}</span>
             </div>

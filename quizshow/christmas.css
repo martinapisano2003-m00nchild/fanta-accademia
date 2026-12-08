@@ -94,16 +94,13 @@
 :root[data-qs-tema="notturno"] .qs-xmas-scene .tree { fill: #1d2146; }
 :root[data-qs-tema="notturno"] .qs-xmas-scene .tree.n { fill: #14173a; }
 
-/* Su schermi larghi il paesaggio resta della misura di un telefono e sfuma ai lati */
+/* Telefono: disegno stretto. Tablet e computer: disegno largo a tutta pagina,
+   così montagne e abeti si vedono ai lati del calendario e non restano nascosti dietro */
+.qs-xmas-scene .wide { display: none; }
 @media (min-width: 640px) {
-  .qs-xmas-scene {
-    left: 50%;
-    right: auto;
-    width: 640px;
-    margin-left: -320px;
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
-    mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
-  }
+  .qs-xmas-scene { height: clamp(240px, 46vh, 440px); }
+  .qs-xmas-scene .narrow { display: none; }
+  .qs-xmas-scene .wide { display: block; }
 }
 
 /* ---------- Neve posata: una "coperta" irregolare sopra palco e caselle ----------

@@ -14,7 +14,8 @@
    ============================================================ */
 (function (root) {
   const SNOW_OFF_KEY = 'qs_snow_off';
-  const FLAKE_COUNT = 18;
+  // Fiocchi: 18 sul telefono, di più sugli schermi larghi (altrimenti sul computer sembrano pochi e sparsi)
+  const FLAKE_MIN = 18, FLAKE_MAX = 44, FLAKE_EVERY_PX = 26;
   // Spegnimento automatico: dopo l'Epifania tutto torna normale anche se nessuno tocca data.js
   const LAST_DAY = '2027-01-06';
 
@@ -60,7 +61,9 @@
 
     const rnd = (i, a, b, m) => a + ((i * m) % 97) / 97 * (b - a);
     let html = '';
-    for (let i = 0; i < FLAKE_COUNT; i++) {
+    const width = Math.max(root.innerWidth || 0, (doc.documentElement && doc.documentElement.clientWidth) || 0) || 375;
+    const count = Math.round(Math.min(FLAKE_MAX, Math.max(FLAKE_MIN, width / FLAKE_EVERY_PX)));
+    for (let i = 0; i < count; i++) {
       const depth = i % 3;
       html += `<span class="qs-snow-flake" style="--sx:${f(rnd(i, 2, 94, 37))}vw;--sz:${[9, 14, 20][depth]}px;`
         + `--so:${[0.55, 0.8, 0.95][depth]};--sb:${[1.2, 0.3, 0][depth]}px;--sd:${[17, 13, 10][depth] + (i % 4)}s;`
@@ -85,11 +88,23 @@
     scene.id = 'qsXmasScene';
     scene.className = 'qs-xmas-scene';
     scene.setAttribute('aria-hidden', 'true');
-    scene.innerHTML = `<svg viewBox="0 0 375 400" preserveAspectRatio="xMidYMax slice">
+    // Due disegni: stretto per il telefono, largo per tablet e computer (il CSS mostra quello giusto)
+    const wideBack = [[40, 268, 1.1], [75, 262, 0.8], [190, 255, 1], [300, 252, 1.2], [335, 258, 0.9], [470, 262, 1], [615, 258, 1.1],
+      [700, 266, 0.8], [830, 262, 1.2], [955, 270, 0.9], [1010, 264, 1.1], [1150, 256, 1], [1265, 258, 1.2], [1300, 264, 0.8],
+      [1425, 262, 1], [1540, 266, 1.1], [1575, 270, 0.8]].map(([x, y, sc]) => pine(x, y, sc, '')).join('');
+    const wideFront = [[22, 334, 1.6], [125, 340, 1.2], [265, 344, 1.3], [355, 330, 1.8], [520, 338, 1.4], [700, 342, 1.2],
+      [885, 336, 1.6], [1080, 344, 1.3], [1250, 340, 1.5], [1385, 334, 1.7], [1480, 342, 1.2], [1578, 332, 1.8]]
+      .map(([x, y, sc]) => pine(x, y, sc, 'n')).join('');
+    scene.innerHTML = `<svg class="narrow" viewBox="0 0 375 400" preserveAspectRatio="xMidYMax slice">
       <path class="far" d="M0 250 Q60 170 130 215 T260 190 T375 225 V400 H0Z"/>
       <path class="mid" d="M0 290 Q90 235 180 275 T375 262 V400 H0Z"/>
       ${trees}
-      <path class="near" d="M0 335 Q110 300 200 330 T375 318 V400 H0Z"/></svg>`;
+      <path class="near" d="M0 335 Q110 300 200 330 T375 318 V400 H0Z"/></svg>
+      <svg class="wide" viewBox="0 0 1600 400" preserveAspectRatio="xMidYMax slice">
+      <path class="far" d="M0 240 Q120 160 260 205 T520 185 T780 215 T1040 180 T1300 210 T1600 190 V400 H0Z"/>
+      <path class="mid" d="M0 290 Q160 235 330 272 T660 262 T990 280 T1320 258 T1600 275 V400 H0Z"/>
+      ${wideBack}${wideFront}
+      <path class="near" d="M0 338 Q200 300 400 330 T800 322 T1200 334 T1600 318 V400 H0Z"/></svg>`;
     doc.body.insertBefore(scene, doc.body.firstChild);
   }
 

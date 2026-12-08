@@ -1516,6 +1516,34 @@ select.qs-input {
 .qs-bdone-title { margin: 8px 0 0; font: 400 36px/1 var(--qs-font-display); color: var(--qs-yellow); -webkit-text-stroke: 2px var(--qs-ink); paint-order: stroke fill; text-shadow: 3px 3px 0 var(--qs-ink); }
 .qs-bdone-sub { max-width: 32ch; margin: 10px auto 18px; font-weight: 600; font-size: 15px; }
 
+/* Riquadro dell'autore: modifica entro 30 minuti e foto aggiunte dopo */
+.qs-owner {
+  margin-top: 16px;
+  padding: 12px 14px;
+  background: var(--qs-card);
+  border: var(--qs-border-w) dashed var(--qs-ink);
+  border-radius: var(--qs-radius-md);
+}
+.qs-owner-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.qs-owner-actions .qs-btn { flex: 1 1 140px; padding-inline: 10px; font-size: 16px; white-space: nowrap; }
+.qs-owner-note { margin: 10px 0 0; color: var(--qs-muted); font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.qs-owner-note b { color: var(--qs-ink); }
+.qs-edited {
+  display: inline-flex; align-items: center; gap: 3px;
+  margin-left: 2px; padding: 1px 8px;
+  background: var(--qs-yellow); color: #151515;
+  border: 1.5px solid var(--qs-ink); border-radius: 99px;
+  font-size: 12px; font-weight: 800; white-space: nowrap; vertical-align: 1px;
+}
+.qs-chip--edited { border-style: dashed; }
+.qs-edit-warn {
+  margin: -4px 0 14px; padding: 8px 12px;
+  background: var(--qs-yellow); color: #151515;
+  border: 2px solid var(--qs-ink); border-radius: 12px;
+  font-weight: 700; font-size: 14px;
+}
+.qs-edit-warn:empty { display: none; }
+
 /* Riquadro del Master */
 .qs-mbox {
   margin-top: 22px;
@@ -2312,4 +2340,183 @@ select.qs-input {
   #qsMasterSummary { grid-column: 1 / -1; }
   .qs-mstage { padding-inline: 24px; }
   .qs-mcol--tools .qs-mgrid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ============================================================
+   AVVISO "NUOVA PUNTATA!" (novità dell'aggiornamento) · quizshow/novita.js
+   Telefono: a tutto schermo. Tablet e computer: riquadro centrato sopra lo schermo scurito.
+   ============================================================ */
+html.qs-novita-open, html.qs-novita-open body { overflow: hidden; }
+
+.qs-novita {
+  position: fixed;
+  inset: 0;
+  z-index: 170; /* sopra finestre (150), neve (55) e barra */
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  background: var(--qs-scrim-strong);
+  animation: qs-novita-fade 0.25s ease both;
+}
+.qs-novita.is-leaving { animation: qs-novita-fade 0.18s ease reverse both; }
+@keyframes qs-novita-fade { from { opacity: 0; } }
+
+.qs-novita-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(26px + env(safe-area-inset-top)) 16px 18px;
+  background: var(--qs-dots), var(--qs-paper);
+  color: var(--qs-ink);
+}
+
+/* X sempre visibile in alto a destra, anche scorrendo */
+.qs-novita-x {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  flex: none;
+  align-self: flex-end;
+  margin: -12px -4px -32px 0;
+  width: 44px; height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  border: var(--qs-border-w) solid var(--qs-ink);
+  background: var(--qs-card);
+  color: var(--qs-ink);
+  box-shadow: var(--qs-shadow-sm);
+  font-size: 18px;
+  cursor: pointer;
+}
+.qs-novita-x:active { transform: translate(2px, 2px); box-shadow: none; }
+.qs-novita-svg { width: 1em; height: 1em; display: block; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.qs-novita-play { width: 14px; height: 16px; flex: none; fill: currentColor; }
+
+/* Palco */
+.qs-novita-stage { flex: none; margin-top: 18px; padding: 30px 16px 22px; animation: qs-pop 0.55s var(--qs-ease-pop) both; }
+.qs-novita-stage .qs-badge-sticker { top: -16px; left: 14px; right: auto; transform: rotate(-6deg); background: var(--qs-yellow); }
+.qs-novita-big {
+  margin: 10px 0 0;
+  font: 400 44px/0.95 var(--qs-font-display);
+  color: var(--qs-yellow);
+  -webkit-text-stroke: 2.5px var(--qs-ink);
+  paint-order: stroke fill;
+  text-shadow: 4px 4px 0 var(--qs-ink);
+}
+.qs-novita-intro { margin: 12px 0 0; font: 600 15px/1.35 var(--qs-font-body); }
+
+/* Tabellone: card chiara nel tema chiaro, scura nel Notturno */
+.qs-novita-board {
+  position: relative;
+  flex: none;
+  margin: 26px 0 18px;
+  padding: 24px 12px 14px;
+  background: var(--qs-card);
+  border: var(--qs-border-w-lg) solid var(--qs-ink);
+  border-radius: var(--qs-radius-lg);
+  box-shadow: var(--qs-shadow-md);
+}
+.qs-novita-board-h {
+  position: absolute;
+  top: -17px; left: 50%;
+  margin: 0;
+  padding: 5px 14px;
+  transform: translateX(-50%) rotate(-2deg);
+  white-space: nowrap;
+  background: var(--qs-yellow);
+  color: #151515;
+  border: var(--qs-border-w) solid var(--qs-ink);
+  border-radius: 99px;
+  box-shadow: var(--qs-shadow-sm);
+  font: 400 17px/1.1 var(--qs-font-display);
+}
+.qs-novita-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.qs-novita-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px 10px 10px;
+  background: var(--qs-cobalt);
+  color: #ffffff;
+  border: 2.5px solid var(--qs-ink);
+  border-radius: 99px;
+  box-shadow: 0 3px 0 var(--qs-ink);
+  clip-path: inset(0 100% -6px 0 round 99px);
+  animation: qs-novita-reveal 0.45s var(--qs-ease-out) forwards;
+  animation-delay: calc(0.45s + var(--qs-i, 0) * 0.25s);
+}
+@keyframes qs-novita-reveal { to { clip-path: inset(0 0 -6px 0 round 99px); } }
+.qs-novita-letter {
+  flex: none;
+  width: 34px; height: 34px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--qs-ink);
+  border-radius: 50%;
+  background: var(--qs-yellow);
+  color: #151515;
+  font: 400 17px/1 var(--qs-font-display);
+}
+.qs-novita-row b { display: block; font: 400 15px/1.1 var(--qs-font-display); }
+.qs-novita-row span:not(.qs-novita-letter) { display: block; margin-top: 2px; font: 600 13px/1.3 var(--qs-font-body); }
+
+/* Fondo fisso: spunta e pulsante sempre visibili */
+.qs-novita-foot {
+  position: sticky;
+  bottom: -18px;
+  z-index: 2;
+  display: grid;
+  gap: 12px;
+  margin: auto -16px -18px;
+  padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
+  background: var(--qs-paper);
+  border-top: var(--qs-border-w) solid var(--qs-ink);
+}
+.qs-novita-check { display: flex; align-items: center; gap: 10px; width: fit-content; cursor: pointer; font: 700 15px/1.2 var(--qs-font-body); user-select: none; -webkit-user-select: none; }
+.qs-novita-check input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.qs-novita-box {
+  flex: none;
+  width: 26px; height: 26px;
+  display: grid;
+  place-items: center;
+  border: var(--qs-border-w) solid var(--qs-ink);
+  border-radius: 7px;
+  background: var(--qs-card);
+  box-shadow: var(--qs-shadow-sm);
+  color: #151515;
+  font-size: 15px;
+}
+.qs-novita-box .qs-novita-svg { stroke-width: 3.5; opacity: 0; transform: scale(0.4); transition: transform 0.18s var(--qs-ease-pop), opacity 0.12s; }
+.qs-novita-check input:checked + .qs-novita-box { background: var(--qs-yellow); }
+.qs-novita-check input:checked + .qs-novita-box .qs-novita-svg { opacity: 1; transform: none; }
+.qs-novita-check input:focus-visible + .qs-novita-box { outline: 3px solid var(--qs-focus); outline-offset: 2px; }
+
+/* Tablet e computer: riquadro centrato, lo schermo dietro resta scurito */
+@media (min-width: 700px) {
+  .qs-novita { align-items: center; padding: 24px; }
+  .qs-novita-panel {
+    width: min(540px, 100%);
+    max-height: min(880px, calc(100vh - 48px));
+    max-height: min(880px, calc(100dvh - 48px));
+    padding: 26px 22px 18px;
+    border: var(--qs-border-w-lg) solid var(--qs-ink);
+    border-radius: 28px;
+    box-shadow: var(--qs-shadow-lg);
+    animation: qs-pop 0.4s var(--qs-ease-pop) both;
+  }
+  .qs-novita-x { margin-right: -8px; }
+  .qs-novita-big { font-size: 52px; }
+  .qs-novita-foot { margin-inline: -22px; padding-inline: 22px; border-radius: 0 0 25px 25px; }
+  .qs-novita-row b { font-size: 16px; }
+  .qs-novita-row span:not(.qs-novita-letter) { font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qs-novita, .qs-novita-panel, .qs-novita-stage { animation: none; }
+  .qs-novita-row { animation: none; clip-path: none; }
 }

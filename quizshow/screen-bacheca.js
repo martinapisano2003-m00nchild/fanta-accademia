@@ -436,6 +436,7 @@
           <button type="button" class="qs-back" onclick="app.qsBachecaBack()">${this.qsIcon('arrow-left')}<span>Tutte le segnalazioni</span></button>
           ${pending ? `<div class="qs-vote-q"><h3 class="qs-vote-question"><span>È SUCCESSO DAVVERO?</span></h3></div>` : ''}
           ${this.qsReportCard(r)}
+          ${this.qsOwnerBox(r)}
           ${pending ? this.qsVoteButtons(r) : ''}
           <p class="qs-judge">${this.qsIcon('crown', 'fill')}<span>${pending ? 'Il Master dà il verdetto finale' : (r.stato === 'approvata' ? 'Verdetto del Master: approvata' : 'Verdetto del Master: rifiutata')}</span></p>
           ${this.qsMasterBox(r)}
@@ -478,7 +479,7 @@
           </div>
           <div class="qs-vcard-body">
             <h4 class="qs-vcard-title${this.qsTextClamped(r, rid).title ? ' is-clamped' : ''}">${this.escapeHtml(r.titolo)}</h4>
-            <p class="qs-vcard-meta">Segnalata da <b>${this.escapeHtml(r.autore || '?')}</b>${r.data ? ` · ${this.escapeHtml(this.qsFriendlyDate(r.data))}` : ''}</p>
+            <p class="qs-vcard-meta">Segnalata da <b>${this.escapeHtml(r.autore || '?')}</b>${r.data ? ` · ${this.escapeHtml(this.qsFriendlyDate(r.data))}` : ''}${this.qsEditedTag(r)}</p>
             <div class="qs-vcard-chips">${this.qsReportChips(r)}</div>
             ${this.qsReportDesc(r, rid)}
             ${this.qsVoteMeter(r)}
@@ -558,6 +559,37 @@
           ${btn(-1, 'no', 'NO, FAKE')}
         </div>
         ${mine ? `<p class="qs-vote-hint">Hai votato ${mine === 1 ? 'sì' : 'no'}. Tocca di nuovo lo stesso bottone per annullare.</p>` : ''}`;
+    },
+
+    // ---------- Riquadro dell'autore: modifica entro 30 minuti, foto in ogni momento ----------
+
+    qsEditedTag(r) {
+      if (!r || !r.modificataAt) return '';
+      const n = Number(r.modifiche) || 1;
+      return ` <span class="qs-edited" title="Modificata dall'autore${n > 1 ? ` ${n} volte` : ''}: i voti precedenti sono stati azzerati">${this.qsIcon('pencil-simple', 'fill')}Modificata</span>`;
+    },
+
+    qsOwnerBox(r) {
+      const canEdit = this.canEditReport(r);
+      const canPhoto = this.canAddReportPhoto(r);
+      if (!canEdit && !canPhoto) return '';
+      const rid = this.jsId(r.id);
+      const mine = this.currentUser && r.autore === this.currentUser.username;
+      const edit = canEdit
+        ? `<button type="button" class="qs-btn qs-btn--ghost" onclick="app.openEditReport('${rid}')">${this.qsIcon('pencil-simple', 'fill')}<span>Modifica</span></button>`
+        : '';
+      // Senza foto il pulsante "Aggiungi foto" c'è sempre (anche dopo il verdetto); dentro i 30 minuti la foto si gestisce anche da "Modifica"
+      const photo = canPhoto
+        ? `<label class="qs-btn qs-btn--ghost qs-file-btn">${this.qsIcon('camera', 'fill')}<span>Aggiungi foto</span><input type="file" accept="image/*" class="qs-visually-hidden" onchange="app.addReportPhoto('${rid}', event)"></label>`
+        : '';
+      const note = canEdit
+        ? `Puoi modificarla fino alle <b>${this.reportEditDeadlineLabel(r)}</b>. Cambiando testo, punti o una foto già messa, i voti già dati si azzerano${canPhoto ? '; aggiungere la prima foto invece non li tocca' : ''}.`
+        : (mine ? 'Puoi aggiungere una foto in ogni momento: i voti restano.' : `Puoi aggiungere una foto alla segnalazione di ${this.escapeHtml(r.autore || '?')}: i voti restano.`);
+      return `
+        <section class="qs-owner" aria-label="${mine ? 'La tua segnalazione' : 'Foto della segnalazione'}">
+          <div class="qs-owner-actions">${edit}${photo}</div>
+          <p class="qs-owner-note">${note}</p>
+        </section>`;
     },
 
     // ---------- Riquadro del Master ----------
@@ -659,7 +691,7 @@
             <span class="qs-brow-text">
               <b>${this.escapeHtml(r.titolo)}</b>
               <span class="qs-brow-meta">${this.escapeHtml(r.autore || '?')}${r.data ? ` · ${this.escapeHtml(this.qsFriendlyDate(r.data))}` : ''}</span>
-              <span class="qs-brow-tags">${chip}<span class="qs-brow-votes">${yes} sì · ${no} no</span></span>
+              <span class="qs-brow-tags">${chip}${r.modificataAt ? `<span class="qs-chip qs-chip--edited">Modificata</span>` : ''}<span class="qs-brow-votes">${yes} sì · ${no} no</span></span>
             </span>
             ${points}
           </button>
