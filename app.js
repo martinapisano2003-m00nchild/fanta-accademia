@@ -189,6 +189,22 @@ class FantaApp {
     if (!window.fantaDB) return;
     this.FIREBASE_KEYS.forEach(key => this.attachFirebaseListener(key));
     this.watchConnectionState();
+    this.watchServerTime();
+  }
+
+  // Scarto tra l'orologio del telefono e quello di Firebase: serve a contare i 30 minuti
+  // per modificare una segnalazione anche se l'ora del telefono è sbagliata
+  watchServerTime() {
+    if (this._serverTimeWatched || !window.fantaDB) return;
+    this._serverTimeWatched = true;
+    window.fantaDB.ref('.info/serverTimeOffset').on('value', snap => {
+      const v = Number(snap && snap.val());
+      this._serverTimeOffset = isFinite(v) ? v : 0;
+    });
+  }
+
+  serverNow() {
+    return Date.now() + (this._serverTimeOffset || 0);
   }
 
   attachFirebaseListener(key) {
@@ -1600,7 +1616,15 @@ class FantaApp {
     const raw = (this.getAdventState().quizAnswers || {})[String(day)] || {};
     return Object.values(raw)
       .filter(a => a && a.username)
-      .sort((a, b) => (a.at || 0) - (b.at || 0));
+      .map(a => (typeof a.at === 'number' ? { ...a, timeLabel: this.formatQuizTime(a.at) } : a))
+      .sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));
+  }
+
+  // Ora di arrivo leggibile, con i decimi di secondo per distinguere risposte quasi simultanee
+  formatQuizTime(ms) {
+    const dt = new Date(ms);
+    const pad2 = n => String(n).padStart(2, '0');
+    return `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}:${pad2(dt.getSeconds())},${Math.floor(dt.getMilliseconds() / 100)}`;
   }
 
   getAdventDeployedCharIds() {
@@ -1760,30 +1784,41 @@ class FantaApp {
     const dayObj = this.getAdventDayConfig(d);
     if (!dayObj || !dayObj.quiz || !this.isAdventDayUnlocked(d)) return Promise.resolve(false);
 
-    const text = String(rawText || '').trim();
+    if (this.isAdventDayClosed(d)) {
+      this.showToast("🔒 Questo Quiz Lampo è già chiuso: le risposte non sono più accettate.", "info");
+      return Promise.resolve(false);
+    }
+
+    const text = String(rawText || '').trim().slice(0, 300);
     if (!text) {
       this.showToast("⚠️ Scrivi una risposta prima di inviare!", "danger");
       return Promise.resolve(false);
     }
 
-    const now = Date.now();
-    const dt = new Date(now);
-    const pad2 = n => String(n).padStart(2, '0');
-    const timeLabel = `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}:${pad2(dt.getSeconds())}`;
     const userKey = this.safeKey(this.currentUser.username);
     const ref = this.dbRef(`fanta_profiles/__advent__/quizAnswers/${d}/${userKey}`);
+    // L'ora di arrivo la mette il SERVER Firebase, non il telefono: un orologio sbagliato
+    // (o spostato apposta) non può più far passare qualcuno davanti agli altri.
+    const serverTime = (window.firebase && firebase.database && firebase.database.ServerValue)
+      ? firebase.database.ServerValue.TIMESTAMP
+      : Date.now();
 
-    return this.dbWrite(ref && ref.set({
-      username: this.currentUser.username,
-      text,
-      at: now,
-      timeLabel
-    })).then(ok => {
-      if (ok) {
-        this.playSound('coin');
-        this.showToast(`⚡ Risposta prenotata alle ${timeLabel}! Il Master controllerà l'ordine di arrivo.`, 'bonus');
+    // Transaction: vale solo la PRIMA risposta (un secondo invio non sovrascrive la prenotazione)
+    return this.dbWrite(ref && ref.transaction(cur => {
+      if (cur && cur.username) return; // già prenotato: nessuna modifica
+      return { username: this.currentUser.username, text, at: serverTime };
+    })).then(res => {
+      if (!res) return false;
+      const committed = res === true || !!res.committed;
+      const saved = res && res.snapshot ? res.snapshot.val() : null;
+      if (!committed) {
+        this.showToast("ℹ️ Avevi già inviato una risposta: vale la prima prenotazione.", "info");
+        return true;
       }
-      return ok;
+      const label = saved && typeof saved.at === 'number' ? this.formatQuizTime(saved.at) : '';
+      this.playSound('coin');
+      this.showToast(`⚡ Risposta prenotata${label ? ` alle ${label}` : ''}! Il Master controllerà l'ordine di arrivo.`, 'bonus');
+      return true;
     });
   }
 
@@ -2038,7 +2073,9 @@ class FantaApp {
             <div style="background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:12px;">
               <div style="font-size:0.82rem; font-weight:700; color:#fde68a; margin-bottom:6px;">⚡ ${this.escapeHtml(d.quiz.prompt)}</div>
               ${myAnswer ? `
-                <div style="font-size:0.8rem; color:#34d399; font-weight:700;">✅ Risposta inviata alle ${this.escapeHtml(myAnswer.timeLabel)}: "${this.escapeHtml(myAnswer.text)}"</div>
+                <div style="font-size:0.8rem; color:#34d399; font-weight:700;">✅ Risposta inviata alle ${this.escapeHtml(myAnswer.timeLabel || '…')}: "${this.escapeHtml(myAnswer.text)}"</div>
+              ` : closed ? `
+                <div style="font-size:0.8rem; color:var(--text-muted); font-weight:700;">🔒 Quiz chiuso: le risposte non sono più accettate.</div>
               ` : `
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
                   <input type="text" id="defAdvQuiz_${d.day}" class="form-control" placeholder="${this.escapeHtml(d.quiz.placeholder || 'La tua risposta...')}" style="flex:1; min-width:160px;">
@@ -3735,6 +3772,10 @@ class FantaApp {
           data: new Date().toLocaleDateString('it-IT') + ' ' + new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }),
           foto: fotoFinal,
           stato: 'in_attesa',
+          // Ora "del server": da qui partono i 30 minuti per modificarla
+          creataAt: (window.firebase && firebase.database && firebase.database.ServerValue)
+            ? firebase.database.ServerValue.TIMESTAMP
+            : this.serverNow(),
           upvotes: 1,
           downvotes: 0,
           voters: { [this.currentUser.username]: 1 }
@@ -3763,52 +3804,57 @@ class FantaApp {
   }
 
   // --- CARICAMENTO FOTO DA GALLERIA O FOTOCAMERA ---
+  // Le foto stanno dentro il database e ogni apertura dell'app le scarica tutte:
+  // si rimpiccioliscono (lato lungo 720px, JPEG 0.7) per pesare circa la metà di prima.
+  compressPhotoFile(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type || !file.type.startsWith('image/')) { reject(new Error('not-image')); return; }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('read-failed'));
+      reader.onload = (loadEvent) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('decode-failed'));
+        img.onload = () => {
+          const maxDim = 720;
+          let width = img.width;
+          let height = img.height;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.7));
+        };
+        img.src = loadEvent.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   handleReportPhotoUpload(e) {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
+    this.compressPhotoFile(file).then(dataUrl => {
+      this.reportUploadedPhoto = dataUrl;
+      const previewContainer = document.getElementById('reportPhotoPreviewContainer');
+      const previewImg = document.getElementById('reportPhotoPreviewImg');
+      if (previewImg && previewContainer) {
+        previewImg.src = dataUrl;
+        previewContainer.style.display = 'block';
+      }
+      this.playSound('click');
+      this.showToast("📸 Foto caricata con successo!", "success");
+    }).catch(() => {
       this.showToast("⚠️ Seleziona un file immagine valido!", "danger");
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (loadEvent) => {
-      const img = new Image();
-      img.onload = () => {
-        // Ridimensionamento su Canvas per leggerezza (max 800px width/height, JPEG 0.8)
-        const maxDim = 800;
-        let width = img.width;
-        let height = img.height;
-        if (width > maxDim || height > maxDim) {
-          if (width > height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-        this.reportUploadedPhoto = dataUrl;
-
-        const previewContainer = document.getElementById('reportPhotoPreviewContainer');
-        const previewImg = document.getElementById('reportPhotoPreviewImg');
-        if (previewImg && previewContainer) {
-          previewImg.src = dataUrl;
-          previewContainer.style.display = 'block';
-        }
-        this.playSound('click');
-        this.showToast("📸 Foto caricata con successo!", "success");
-      };
-      img.src = loadEvent.target.result;
-    };
-    reader.readAsDataURL(file);
+    });
   }
 
   removeReportPhotoUpload() {
@@ -3819,6 +3865,241 @@ class FantaApp {
     const previewImg = document.getElementById('reportPhotoPreviewImg');
     if (previewContainer) previewContainer.style.display = 'none';
     if (previewImg) previewImg.src = '';
+  }
+
+  // ============================================================
+  // MODIFICA DELLA SEGNALAZIONE (ENTRO 30 MINUTI) E FOTO AGGIUNTE DOPO
+  // ============================================================
+  // Regole:
+  // - testo e punti li cambia solo l'autore, entro 30 minuti e finché è "in attesa";
+  //   la modifica azzera i voti degli altri (resta solo quello dell'autore);
+  // - una foto si può AGGIUNGERE sempre (autore o Master) se la segnalazione non ne ha:
+  //   i voti restano; SOSTITUIRLA o TOGLIERLA solo dentro la finestra dei 30 minuti
+  //   (e allora i voti si azzerano, perché cambia la prova che gli altri hanno giudicato).
+  // Ogni salvataggio è una transazione: se nel frattempo il Master ha deciso,
+  // o il tempo è finito, la modifica non passa.
+
+  reportCreatedAt(rep) {
+    return Number(rep && rep.creataAt) || this.idTimestamp(rep && rep.id);
+  }
+
+  reportEditDeadline(rep) {
+    const t = this.reportCreatedAt(rep);
+    return t ? t + FantaApp.REPORT_EDIT_MS : 0;
+  }
+
+  canEditReport(rep, graceMs = 0) {
+    if (!rep || !this.currentUser || rep.autore !== this.currentUser.username) return false;
+    if (rep.stato !== 'in_attesa') return false;
+    const end = this.reportEditDeadline(rep);
+    return !!end && this.serverNow() <= end + graceMs;
+  }
+
+  canAddReportPhoto(rep) {
+    if (!rep || !this.currentUser || this.safeImageUrl(rep.foto)) return false;
+    return rep.autore === this.currentUser.username || this.currentUser.role === 'master';
+  }
+
+  // "14:32" (ora locale del telefono, ma calcolata dall'ora del server)
+  reportEditDeadlineLabel(rep) {
+    const end = this.reportEditDeadline(rep) - (this._serverTimeOffset || 0);
+    const d = new Date(end);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  // Voti dati da altri (il voto automatico dell'autore non conta)
+  countOthersVotes(rep) {
+    const voters = (rep && rep.voters) || {};
+    return Object.entries(voters).filter(([u, v]) => u !== rep.autore && (v === 1 || v === -1)).length;
+  }
+
+  // Voti azzerati: resta solo quello dell'autore
+  resetReportVotes(next, cur) {
+    const own = cur.voters && cur.voters[cur.autore];
+    next.voters = (own === 1 || own === -1) ? { [cur.autore]: own } : null;
+    next.upvotes = own === 1 ? 1 : 0;
+    next.downvotes = own === -1 ? 1 : 0;
+  }
+
+  openEditReport(reportId) {
+    const rep = this.findReport(reportId);
+    if (!rep) return;
+    if (!this.canEditReport(rep)) {
+      this.playSound('glitch');
+      this.showToast(rep.stato !== 'in_attesa'
+        ? "🔒 Il Master ha già deciso: la segnalazione non si può più modificare."
+        : "⏰ Sono passati 30 minuti: la segnalazione non si può più modificare.", "danger");
+      this.render();
+      return;
+    }
+    this._editReportId = rep.id;
+    this._editReportPhoto = undefined; // undefined = foto invariata, null = tolta, stringa = nuova
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    setVal('editReportTitoloInput', rep.titolo || '');
+    setVal('editReportDescInput', rep.descrizione || '');
+    setVal('editReportPuntiInput', Number(rep.punti) || 0);
+    const fileInput = document.getElementById('editReportPhotoFileInput');
+    if (fileInput) fileInput.value = '';
+    this.paintEditReportPhoto(this.safeImageUrl(rep.foto));
+    const deadline = document.getElementById('editReportDeadline');
+    if (deadline) deadline.textContent = this.reportEditDeadlineLabel(rep);
+    const votes = this.countOthersVotes(rep);
+    const warn = document.getElementById('editReportVotesWarning');
+    if (warn) {
+      warn.textContent = votes
+        ? `Se cambi testo, punti o una foto già messa, ${votes === 1 ? "l'unico voto già dato verrà azzerato" : `i ${votes} voti già dati verranno azzerati`} e tutti potranno votare di nuovo.`
+        : 'Nessuno ha ancora votato: puoi modificare senza perdere voti.';
+    }
+    this.openModal('editReportModal');
+  }
+
+  paintEditReportPhoto(src) {
+    const box = document.getElementById('editReportPhotoPreviewContainer');
+    const img = document.getElementById('editReportPhotoPreviewImg');
+    const addLabel = document.getElementById('editReportPhotoBtnLabel');
+    if (img) img.src = src || '';
+    if (box) box.style.display = src ? 'block' : 'none';
+    if (addLabel) addLabel.textContent = src ? 'Cambia foto' : 'Aggiungi foto';
+  }
+
+  handleEditReportPhoto(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    this.compressPhotoFile(file).then(dataUrl => {
+      this._editReportPhoto = dataUrl;
+      this.paintEditReportPhoto(dataUrl);
+      this.playSound('click');
+    }).catch(() => this.showToast("⚠️ Seleziona un file immagine valido!", "danger"));
+  }
+
+  removeEditReportPhoto() {
+    this._editReportPhoto = null;
+    const fileInput = document.getElementById('editReportPhotoFileInput');
+    if (fileInput) fileInput.value = '';
+    this.paintEditReportPhoto('');
+  }
+
+  saveReportEdit() {
+    if (this._savingReportEdit) return;
+    const rep = this.findReport(this._editReportId);
+    const me = this.currentUser && this.currentUser.username;
+    if (!rep || !me) return;
+    const titolo = (document.getElementById('editReportTitoloInput').value || '').trim();
+    const desc = (document.getElementById('editReportDescInput').value || '').trim();
+    const punti = parseInt(document.getElementById('editReportPuntiInput').value, 10);
+    if (!titolo || !desc) {
+      this.showToast("⚠️ Titolo e racconto non possono restare vuoti!", "danger");
+      return;
+    }
+    if (isNaN(punti)) {
+      this.showToast("⚠️ Scrivi i punti proposti (un numero, anche negativo).", "danger");
+      return;
+    }
+    const newPhoto = this._editReportPhoto;
+    const stamp = this.serverNow();
+    let outcome = 'nulla';
+    let clearedVotes = 0;
+
+    const btn = document.getElementById('editReportSaveBtn');
+    const btnHtml = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Salvataggio...'; }
+    this._savingReportEdit = true;
+
+    const ref = this.dbRef(`fanta_reports/${this.safeKey(rep.id)}`);
+    this.dbWrite(ref && ref.transaction(cur => {
+      if (!cur) return cur; // dati non ancora in memoria: Firebase riprova con quelli veri
+      if (cur.autore !== me) { outcome = 'autore'; return; }
+      if (cur.stato !== 'in_attesa') { outcome = 'deciso'; return; }
+      // 2 minuti di margine per chi ha aperto la modifica poco prima della scadenza
+      if (!this.canEditReport(cur, FantaApp.REPORT_EDIT_GRACE_MS)) { outcome = 'tempo'; return; }
+      const curPhoto = this.safeImageUrl(cur.foto) ? cur.foto : null;
+      const textChanged = cur.titolo !== titolo || (cur.descrizione || '') !== desc || Number(cur.punti) !== punti;
+      const photoChanged = newPhoto !== undefined && (newPhoto || null) !== curPhoto;
+      if (!textChanged && !photoChanged) { outcome = 'nulla'; return; }
+      outcome = 'ok';
+      clearedVotes = 0;
+      const next = { ...cur };
+      if (photoChanged) {
+        next.foto = newPhoto || null;
+        next.fotoAggiuntaAt = newPhoto ? stamp : null;
+      }
+      // Aggiungere la prima foto non tocca i voti; cambiare testo, punti o una foto già vista sì
+      if (textChanged || (photoChanged && curPhoto)) {
+        clearedVotes = this.countOthersVotes(cur);
+        next.titolo = titolo;
+        next.descrizione = desc;
+        next.punti = punti;
+        this.resetReportVotes(next, cur);
+        next.modificataAt = stamp;
+        next.modifiche = (Number(cur.modifiche) || 0) + 1;
+      }
+      return next;
+    }), "❌ Modifica NON salvata! Controlla la connessione e riprova (il testo è ancora nel modulo).").then(res => {
+      this._savingReportEdit = false;
+      if (btn) { btn.disabled = false; btn.innerHTML = btnHtml; }
+      if (!res) return;
+      if (res.committed && outcome === 'ok') {
+        this.playSound('success');
+        this.closeAllModals();
+        this._editReportId = null;
+        this._editReportPhoto = undefined;
+        this.showToast(clearedVotes
+          ? `✏️ Segnalazione modificata! ${clearedVotes === 1 ? 'Il voto già dato è stato azzerato' : `I ${clearedVotes} voti già dati sono stati azzerati`}: si vota di nuovo.`
+          : "✏️ Segnalazione modificata!", "success");
+        this.render();
+        return;
+      }
+      const msg = {
+        nulla: ["Non hai cambiato niente.", "info"],
+        deciso: ["🔒 Il Master ha appena deciso: la modifica non è stata salvata.", "danger"],
+        tempo: ["⏰ Tempo scaduto: sono passati più di 30 minuti, la modifica non è stata salvata.", "danger"],
+        autore: ["⛔ Puoi modificare solo le tue segnalazioni.", "danger"]
+      }[outcome] || ["❌ Modifica NON salvata. Riprova.", "danger"];
+      if (outcome !== 'nulla') this.playSound('glitch');
+      this.showToast(msg[0], msg[1]);
+      if (outcome === 'nulla') this.closeAllModals();
+      else if (outcome !== 'autore') { this.closeAllModals(); this.render(); }
+    });
+  }
+
+  // "Aggiungi foto" su una segnalazione che non ne ha (autore o Master, in ogni momento)
+  addReportPhoto(reportId, e) {
+    const input = e && e.target;
+    const file = input && input.files && input.files[0];
+    if (!file) return;
+    const rep = this.findReport(reportId);
+    const me = this.currentUser && this.currentUser.username;
+    const isMaster = this.currentUser && this.currentUser.role === 'master';
+    if (input) input.value = '';
+    if (!rep || !me || !this.canAddReportPhoto(rep)) return;
+    if (this._addingPhotoFor) return;
+    this._addingPhotoFor = rep.id;
+    this.showToast("⏳ Sto caricando la foto...", "info");
+    this.compressPhotoFile(file).then(dataUrl => {
+      const stamp = this.serverNow();
+      let outcome = 'ok';
+      const ref = this.dbRef(`fanta_reports/${this.safeKey(rep.id)}`);
+      return this.dbWrite(ref && ref.transaction(cur => {
+        if (!cur) return cur;
+        if (!(cur.autore === me || isMaster)) { outcome = 'autore'; return; }
+        if (this.safeImageUrl(cur.foto)) { outcome = 'presente'; return; }
+        outcome = 'ok';
+        return { ...cur, foto: dataUrl, fotoAggiuntaAt: stamp };
+      }), "❌ Foto NON caricata! Controlla la connessione e riprova.").then(res => {
+        if (!res) return;
+        if (res.committed && outcome === 'ok') {
+          this.playSound('success');
+          this.showToast("📸 Foto aggiunta alla segnalazione!", "success");
+        } else if (outcome === 'presente') {
+          this.showToast("📸 Nel frattempo è già stata aggiunta una foto.", "info");
+        } else {
+          this.showToast("⛔ Puoi aggiungere foto solo alle tue segnalazioni.", "danger");
+        }
+        this.render();
+      });
+    }).catch(() => {
+      this.showToast("⚠️ Seleziona un file immagine valido!", "danger");
+    }).then(() => { this._addingPhotoFor = null; });
   }
 
   // ============================================================
@@ -3844,7 +4125,7 @@ class FantaApp {
       });
     }
 
-    // Apertura da notifica/link con #sezione (es. index.html#social)
+    // Apertura da notifica/link con #sezione (es. quizshow.html#social)
     window.addEventListener('hashchange', () => this.openTabFromLink(location.hash.replace('#', '')));
     if (location.hash) setTimeout(() => this.openTabFromLink(location.hash.replace('#', '')), 600);
 
@@ -3926,7 +4207,7 @@ class FantaApp {
 
     if (Notification.permission === 'granted') {
       this.showToast("🔔 Le notifiche sono già attive sul tuo dispositivo!", "info");
-      this.sendSystemNotification("🔔 Fanta-Accademia 2026", "Le notifiche sono già configurate e attive!", "./index.html", "test-notif");
+      this.sendSystemNotification("🔔 Fanta-Accademia 2026", "Le notifiche sono già configurate e attive!", "./quizshow.html", "test-notif");
       return;
     }
 
@@ -3945,7 +4226,7 @@ class FantaApp {
         this.sendSystemNotification(
           "🔔 Fanta-Accademia 2026",
           "Riceverai notifiche sul telefono per nuove segnalazioni, commenti ed esiti del Master!",
-          "./index.html",
+          "./quizshow.html",
           "welcome-notif"
         );
       } else {
@@ -3958,7 +4239,7 @@ class FantaApp {
     }
   }
 
-  sendSystemNotification(title, body, url = './index.html', tag = 'fanta') {
+  sendSystemNotification(title, body, url = './quizshow.html', tag = 'fanta') {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
 
     const options = {
@@ -3966,7 +4247,7 @@ class FantaApp {
       tag: tag || 'fanta-notif-' + Date.now(),
       renotify: true,
       icon: './icons/icon-192.png',
-      badge: './icons/icon-192.png',
+      badge: './icons/badge-96.png',
       data: { url }
     };
 
@@ -4013,7 +4294,7 @@ class FantaApp {
             this.sendSystemNotification(
               "📸 Nuova Segnalazione!",
               `${rep.autore} ha pubblicato: "${rep.titolo}" (${rep.personaggiNomi || rep.personaggioNome || 'Personaggio'})`,
-              "./index.html#social",
+              "./quizshow.html#social",
               "rep-" + rep.id
             );
             this.showToast(`📸 Nuova segnalazione pubblicata da <b>${esc(rep.autore)}</b>: ${esc(rep.titolo)}`, 'info');
@@ -4027,7 +4308,7 @@ class FantaApp {
           this.sendSystemNotification(
             "🎉 Segnalazione Approvata!",
             `Il Master ha approvato: "${rep.titolo}" (${Number(rep.punti) >= 0 ? '+' : ''}${rep.punti}pt)`,
-            "./index.html#social",
+            "./quizshow.html#social",
             "rep-status-" + rep.id
           );
           this.showToast(`🎉 Segnalazione convalidata dal Master: <b>${esc(rep.titolo)}</b> (${Number(rep.punti) >= 0 ? '+' : ''}${esc(rep.punti)}pt)`, 'success');
@@ -4042,7 +4323,7 @@ class FantaApp {
           this.sendSystemNotification(
             "💬 Nuovo Commento!",
             `${comm.autore} su "${rep.titolo}": "${comm.testo}"`,
-            "./index.html#social",
+            "./quizshow.html#social",
             "comment-" + cid
           );
           this.showToast(`💬 Nuovo commento di <b>${esc(comm.autore)}</b> su "${esc(rep.titolo)}"`, 'info');
@@ -4067,7 +4348,7 @@ class FantaApp {
           this.sendSystemNotification(
             "📢 Avviso del Master!",
             `${notice.titolo}: ${notice.testo}`,
-            "./index.html#home",
+            "./quizshow.html#home",
             "notice-" + notice.id
           );
           this.showToast(`📢 Nuovo avviso in Home: <b>${esc(notice.titolo)}</b>`, 'info');
@@ -4095,7 +4376,7 @@ class FantaApp {
           this.sendSystemNotification(
             "👑 Nuova Soffiata del Master!",
             `Nuovo suggerimento segreto per chi ha Martina in squadra: "${tip.titolo}"`,
-            "./index.html#soffiate",
+            "./quizshow.html#soffiate",
             "tip-" + tip.id
           );
           this.showToast(`👑 Nuova Soffiata del Master: <b>${esc(tip.titolo)}</b>`, 'bonus');
@@ -4567,6 +4848,10 @@ class FantaApp {
     `;
   }
 }
+
+// Finestra per modificare una propria segnalazione, e margine per chi ha aperto la modifica all'ultimo
+FantaApp.REPORT_EDIT_MS = 30 * 60 * 1000;
+FantaApp.REPORT_EDIT_GRACE_MS = 2 * 60 * 1000;
 
 // Global instance initiation
 let app = null;

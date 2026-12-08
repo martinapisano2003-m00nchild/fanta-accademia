@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Fanta-Accademia 2026</title>
   <meta name="description" content="Il gioco goliardico definitivo sulla vita universitaria e accademica. Schiera i tuoi docenti e colleghi preferiti, accumula CFA e scala la classifica!">
-  <script src="theme.js?v=20261114b"></script><script>FantaTheme.ensurePage('quizshow');FantaTheme.applyVariant()</script>
+  <script src="theme.js?v=20261207a"></script><script>FantaTheme.ensurePage('quizshow');FantaTheme.applyVariant()</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Instrument+Sans:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/bold/style.css">
   <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
-  <link rel="stylesheet" href="quizshow/quizshow.css?v=20261114f">
-  <link rel="stylesheet" href="quizshow/notturno.css?v=20261114b">
-  <link rel="stylesheet" href="quizshow/christmas.css?v=20261202a">
+  <link rel="stylesheet" href="quizshow/quizshow.css?v=20261208b">
+  <link rel="stylesheet" href="quizshow/notturno.css?v=20261207a">
+  <link rel="stylesheet" href="quizshow/christmas.css?v=20261208a">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><text y=%2226%22 font-size=%2226%22>🏛️</text></svg>">
 
   <!-- PWA & Mobile App Support -->
@@ -366,6 +366,46 @@
     </div>
   </div>
 
+  <!-- ============ MODIFICA SEGNALAZIONE (entro 30 minuti) ============ -->
+  <div id="editReportModal" class="modal-overlay qs-modal qs-modal--sheet">
+    <div class="qs-modal-panel" role="dialog" aria-modal="true" aria-labelledby="qsEditReportTitle">
+      <button type="button" class="qs-modal-close" data-close-modal aria-label="Chiudi"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+      <h2 class="qs-modal-title" id="qsEditReportTitle">Modifica segnalazione</h2>
+      <p class="qs-help">Puoi modificarla fino alle <b id="editReportDeadline">--:--</b>, finché il Master non decide.</p>
+      <p class="qs-edit-warn" id="editReportVotesWarning"></p>
+
+      <form id="formEditReport" class="qs-report-form" onsubmit="event.preventDefault(); app.saveReportEdit();">
+        <section class="qs-step" aria-labelledby="qsEditStep1">
+          <h3 class="qs-step-head" id="qsEditStep1"><span class="qs-step-num" aria-hidden="true">1</span>Cosa è successo</h3>
+          <label class="qs-label" for="editReportTitoloInput">Titolo *</label>
+          <input type="text" id="editReportTitoloInput" class="qs-input" required>
+          <label class="qs-label" for="editReportDescInput">Racconta *</label>
+          <textarea id="editReportDescInput" class="qs-input" rows="4" required></textarea>
+        </section>
+
+        <section class="qs-step" aria-labelledby="qsEditStep2">
+          <h3 class="qs-step-head" id="qsEditStep2"><span class="qs-step-num qs-step-num--tomato" aria-hidden="true">2</span>Prova e punti</h3>
+          <span class="qs-label qs-label--flush">Foto o prova</span>
+          <div class="qs-photo-row">
+            <label class="qs-btn qs-btn--ghost qs-file-btn">
+              <i class="ph-bold ph-camera" aria-hidden="true"></i><span id="editReportPhotoBtnLabel">Aggiungi foto</span>
+              <input type="file" id="editReportPhotoFileInput" accept="image/*" class="qs-visually-hidden" onchange="app.handleEditReportPhoto(event)">
+            </label>
+          </div>
+          <div id="editReportPhotoPreviewContainer" class="qs-photo-preview" style="display: none;">
+            <img id="editReportPhotoPreviewImg" alt="Anteprima della prova">
+            <button type="button" class="qs-icon-btn qs-photo-remove" onclick="app.removeEditReportPhoto()" aria-label="Togli la foto"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+          </div>
+
+          <label class="qs-label" for="editReportPuntiInput">Punti proposti (+ o −) *</label>
+          <input type="number" id="editReportPuntiInput" class="qs-input qs-points-input" required>
+        </section>
+
+        <button type="submit" id="editReportSaveBtn" class="qs-btn qs-btn--no qs-btn--block">Salva modifiche</button>
+      </form>
+    </div>
+  </div>
+
   <!-- ============ DETTAGLIO ALLENATORE ============ -->
   <div id="coachDetailsModal" class="modal-overlay qs-modal">
     <div class="qs-modal-panel" role="dialog" aria-modal="true" aria-label="Dettaglio allenatore">
@@ -475,16 +515,17 @@
   </script>
 
   <!-- SCRIPTS -->
-  <script src="data.js?v=20261202a"></script>
-  <script src="quizshow/christmas.js?v=20261202a"></script>
-  <script src="app.js?v=20261202a"></script>
+  <script src="data.js?v=20261207a"></script>
+  <script src="quizshow/christmas.js?v=20261208a"></script>
+  <script src="app.js?v=20261208a"></script>
   <script src="quizshow/logic.js?v=20261114d"></script>
   <script src="quizshow/lines.js?v=20261114b"></script>
   <script src="quizshow/app-core.js?v=20261202a"></script>
   <script src="quizshow/screen-home.js?v=20261114b"></script>
-  <script src="quizshow/screen-bacheca.js?v=20261114f"></script>
+  <script src="quizshow/screen-bacheca.js?v=20261208a"></script>
   <script src="quizshow/screen-squadra.js?v=20261114b"></script>
-  <script src="quizshow/screen-info.js?v=20261202a"></script>
-  <script src="quizshow/screen-master.js?v=20261202a"></script>
+  <script src="quizshow/screen-info.js?v=20261207a"></script>
+  <script src="quizshow/screen-master.js?v=20261208a"></script>
+  <script src="quizshow/novita.js?v=20261208a"></script>
 </body>
 </html>
