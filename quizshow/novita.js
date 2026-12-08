@@ -66,6 +66,15 @@
     },
 
     qsNovitaCheck() {
+      // Durante la sigla d'apertura si aspetta: l'avviso arriva appena il sipario se ne va
+      const op = window.FantaApertura;
+      if (op && !op.done) {
+        if (!this._qsNovitaWaitsOpening) {
+          this._qsNovitaWaitsOpening = true;
+          op.whenDone(() => { this._qsNovitaWaitsOpening = false; this.qsNovitaCheck(); });
+        }
+        return;
+      }
       const user = this.currentUser && this.currentUser.username;
       if (!this.qsNovitaShouldShow(user) || document.getElementById('qsNovita')) return;
       this._qsNovitaShownFor = user;
