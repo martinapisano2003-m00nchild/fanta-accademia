@@ -28,17 +28,25 @@
     { x: 64, y: 27, c: '#ffffff', r: 'min(19vw, 14vh)', t: 2.85 },
     { x: 34, y: 17, c: '#ff8fd6', r: 'min(16vw, 12vh)', t: 2.95 }
   ];
-  const SPARKS = 16;
+  const SPARKS = 12;
   const wide = window.innerWidth >= 700;
+
+  // Le scintille stanno già al loro posto (due cerchi, uno grande e uno piccolo sfalsato):
+  // a muoversi è solo il fuoco intero, che si allarga. Così il telefono fa pochissima fatica.
+  let sparks = '';
+  for (let k = 0; k < SPARKS; k++) {
+    const a = Math.round(k * 360 / SPARKS);
+    sparks += `<i style="transform:rotate(${a}deg) translateY(calc(var(--r) * -1))"></i>`
+      + `<i class="in" style="transform:rotate(${a + 15}deg) translateY(calc(var(--r) * -0.6))"></i>`;
+  }
 
   let fw = '';
   if (!reduce) {
     fw = FIREWORKS.map(f => {
-      let sparks = '';
-      for (let k = 0; k < SPARKS; k++) sparks += `<i style="--a:${Math.round(k * 360 / SPARKS)}deg"></i>`;
       const x = wide ? 50 + (f.x - 50) * 1.35 : f.x; // sullo schermo largo si allargano verso i lati
-      return `<span class="qs-op-fw" style="--x:${x}%;--y:${f.y}%;--c:${f.c};--r:${f.r};--t:${f.t}s;--h:${100 - f.y}vh">`
-        + `<span class="qs-op-fw-rocket"></span><span class="qs-op-fw-burst"><span class="qs-op-fw-glow"></span>${sparks}</span></span>`;
+      return `<span class="qs-op-fw" style="left:${x}%;top:${f.y}%;--c:${f.c};--r:${f.r}">`
+        + `<span class="qs-op-fw-rocket" style="height:${100 - f.y}vh;animation-delay:${(f.t - 0.5).toFixed(2)}s"></span>`
+        + `<span class="qs-op-fw-burst" style="animation-delay:${f.t}s"><span class="qs-op-fw-glow"></span>${sparks}</span></span>`;
     }).join('');
   }
 
@@ -57,7 +65,7 @@
     </div>
     <div class="qs-op-flash"></div>
     <div class="qs-op-cur qs-op-cur--l"></div><div class="qs-op-cur qs-op-cur--r"></div>
-    <div class="qs-op-pelmet"></div><div class="qs-op-bulbs"></div>
+    <div class="qs-op-pelmet"></div><div class="qs-op-bulbs"><i></i><i></i></div>
     <button type="button" class="qs-op-skip">Salta</button>`;
   body.insertBefore(el, body.firstChild);
   document.documentElement.classList.add('qs-op-on');
