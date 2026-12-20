@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="quizshow/quizshow.css?v=20261208e">
   <link rel="stylesheet" href="quizshow/notturno.css?v=20261207a">
   <link rel="stylesheet" href="quizshow/christmas.css?v=20261208a">
+  <link rel="stylesheet" href="quizshow/ux.css?v=20261220a">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><text y=%2226%22 font-size=%2226%22>🏛️</text></svg>">
 
   <!-- PWA & Mobile App Support -->
@@ -26,7 +27,8 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 </head>
 <body class="qs">
-  <!-- Sigla d'apertura: va subito dopo <body>, così copre la pagina dal primo istante -->
+  <!-- Sigla d'apertura: va subito dopo <body>, così copre la pagina dal primo istante.
+       Parte a ogni apertura del Fanta (non quando l'app torna dallo stand-by). -->
   <script src="quizshow/apertura.js?v=20261208c"></script>
 
   <!-- ============ GATEKEEPER (parola d'ordine del sito) ============ -->
@@ -61,6 +63,7 @@
     <button type="button" class="qs-logo" onclick="app.switchTab('home')" aria-label="Fanta-Accademia, vai alla Home">FANTA<br><span>ACCADEMIA</span></button>
     <button type="button" class="qs-avatar-btn" id="qsAvatarBtn" onclick="app.openAvatarMenu()" aria-label="Apri il menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="appDrawer">
       <span class="qs-avatar-face" id="headerUserAvatar"><i class="ph-bold ph-user" aria-hidden="true"></i></span>
+      <span class="qs-avatar-txt" aria-hidden="true"><b id="qsAvatarName">Accedi</b><small>Profilo e menu</small></span>
       <span class="qs-avatar-menu-dot" aria-hidden="true"><i class="ph-bold ph-list"></i></span>
     </button>
   </header>
@@ -257,35 +260,46 @@
 
   <!-- ============ MENU DELL'AVATAR (gli id sono quelli del menu laterale del Default) ============ -->
   <div id="drawerOverlay" class="qs-backdrop" onclick="app.closeAvatarMenu()" aria-hidden="true"></div>
-  <aside id="appDrawer" class="qs-sheet qs-menu" role="dialog" aria-modal="true" aria-label="Menu" aria-hidden="true" inert>
-    <div class="qs-sheet-grabber" aria-hidden="true"></div>
-    <div class="qs-menu-head">
-      <span class="qs-sticker qs-sticker--lg" data-qs-avatar aria-hidden="true"></span>
-      <div class="qs-menu-who">
-        <span id="headerUserName" class="qs-menu-name">Ospite</span>
-        <span id="headerUserRole" class="qs-chip">Non connesso</span>
+  <aside id="appDrawer" class="qs-sheet qs-menu" role="dialog" aria-modal="true" aria-labelledby="qsMenuTitle" aria-hidden="true" inert>
+    <!-- Testata fissa: titolo e X come negli altri fogli, poi la scheda del profilo (sostituisce la voce "Profilo") -->
+    <div class="qs-menu-top">
+      <div class="qs-menu-bar">
+        <h2 class="qs-visually-hidden" id="qsMenuTitle">Menu</h2>
+        <div class="qs-sheet-grabber qs-menu-grab" aria-hidden="true"></div>
+        <button type="button" class="qs-modal-close" onclick="app.closeAvatarMenu()" aria-label="Chiudi il menu"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
       </div>
-      <button type="button" class="qs-icon-btn qs-icon-btn--plain" onclick="app.closeAvatarMenu()" aria-label="Chiudi il menu"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+      <div class="qs-menu-head">
+        <button type="button" class="qs-menu-profile" id="userBadgeBtn" onclick="app.closeAvatarMenu()">
+          <span class="qs-sticker qs-sticker--lg" data-qs-avatar aria-hidden="true"></span>
+          <span class="qs-menu-who">
+            <span id="headerUserName" class="qs-menu-name">Ospite</span>
+            <span class="qs-menu-meta"><span id="headerUserRole" class="qs-chip">Non connesso</span><span class="qs-menu-stats" id="qsMenuStats" aria-hidden="true"></span></span>
+          </span>
+          <span class="qs-menu-go" aria-hidden="true"><i class="ph-bold ph-arrow-right"></i></span>
+        </button>
+      </div>
     </div>
 
     <p class="qs-menu-group">Il gioco</p>
     <div class="qs-menu-list">
+      <button type="button" class="qs-list-row" data-tab="master" data-qs-only="master" hidden><span class="qs-row-icon qs-row-icon--cobalt"><i class="ph-bold ph-crown" aria-hidden="true"></i></span><span class="qs-row-label">Pannello Master</span><span class="qs-chip qs-chip--yellow">Admin</span></button>
+      <button type="button" class="qs-list-row" data-tab="soffiate" data-qs-only="soffiate" hidden><span class="qs-row-icon qs-row-icon--yellow"><i class="ph-bold ph-envelope-simple" aria-hidden="true"></i></span><span class="qs-row-label">Soffiate del Master</span><span class="qs-chip qs-chip--yellow">Esclusivo</span></button>
       <button type="button" class="qs-list-row" data-tab="regolamento"><span class="qs-row-icon"><i class="ph-bold ph-scroll" aria-hidden="true"></i></span><span class="qs-row-label">Regolamento</span><i class="ph-bold ph-caret-right qs-row-go" aria-hidden="true"></i></button>
       <button type="button" class="qs-list-row" data-tab="secret"><span class="qs-row-icon"><i class="ph-bold ph-detective" aria-hidden="true"></i></span><span class="qs-row-label">Secret Rules</span><i class="ph-bold ph-caret-right qs-row-go" aria-hidden="true"></i></button>
       <button type="button" class="qs-list-row" data-tab="personaggi"><span class="qs-row-icon"><i class="ph-bold ph-users-three" aria-hidden="true"></i></span><span class="qs-row-label">Personaggi &amp; CFA</span><i class="ph-bold ph-caret-right qs-row-go" aria-hidden="true"></i></button>
-      <button type="button" class="qs-list-row" data-tab="soffiate" data-qs-only="soffiate" hidden><span class="qs-row-icon qs-row-icon--yellow"><i class="ph-bold ph-envelope-simple" aria-hidden="true"></i></span><span class="qs-row-label">Soffiate del Master</span><span class="qs-chip qs-chip--yellow">Esclusivo</span></button>
-      <button type="button" class="qs-list-row" data-tab="evento"><span class="qs-row-icon"><i class="ph-bold ph-confetti" aria-hidden="true"></i></span><span class="qs-row-label">Evento</span><span class="qs-chip" data-qs-event-closed>Chiuso</span></button>
-      <button type="button" class="qs-list-row" data-tab="master" data-qs-only="master" hidden><span class="qs-row-icon qs-row-icon--cobalt"><i class="ph-bold ph-crown" aria-hidden="true"></i></span><span class="qs-row-label">Pannello Master</span><span class="qs-chip qs-chip--yellow">Admin</span></button>
     </div>
 
-    <p class="qs-menu-group">Tu e l'app</p>
-    <div class="qs-menu-list">
-      <button type="button" class="qs-list-row" id="userBadgeBtn" onclick="app.closeAvatarMenu()"><span class="qs-row-icon"><i class="ph-bold ph-user-circle" aria-hidden="true"></i></span><span class="qs-row-label">Profilo</span><i class="ph-bold ph-caret-right qs-row-go" aria-hidden="true"></i></button>
-      <button type="button" class="qs-list-row" onclick="app.closeAvatarMenu(); FantaTheme.openPicker()"><span class="qs-row-icon"><i class="ph-bold ph-palette" aria-hidden="true"></i></span><span class="qs-row-label">Tema</span><i class="ph-bold ph-caret-right qs-row-go" aria-hidden="true"></i></button>
+    <p class="qs-menu-group">Impostazioni</p>
+    <div class="qs-menu-list qs-menu-list--settings">
       <button type="button" class="qs-list-row" id="drawerNotifBtn" onclick="app.closeAvatarMenu(); app.toggleNotifications()"><span class="qs-row-icon" id="drawerNotifIcon"><i class="ph-bold ph-bell" aria-hidden="true"></i></span><span class="qs-row-label" id="drawerNotifLabel">Notifiche</span></button>
-      <button type="button" class="qs-list-row" id="drawerPwaInstallBtn" onclick="app.closeAvatarMenu(); app.promptPwaInstall()"><span class="qs-row-icon"><i class="ph-bold ph-device-mobile" aria-hidden="true"></i></span><span class="qs-row-label">Guida installazione</span><i class="ph-bold ph-caret-right qs-row-go" aria-hidden="true"></i></button>
       <button type="button" class="qs-list-row" id="soundToggleBtn"><span class="qs-row-icon"><i class="ph-bold ph-speaker-high" aria-hidden="true"></i></span><span class="qs-row-label">Suoni</span></button>
       <button type="button" class="qs-list-row" id="snowToggleBtn" onclick="window.QSChristmas && QSChristmas.toggleSnow()" hidden><span class="qs-row-icon"><i class="ph-bold ph-snowflake" aria-hidden="true"></i></span><span class="qs-row-label">Neve attiva</span></button>
+      <button type="button" class="qs-list-row" onclick="app.closeAvatarMenu(); FantaTheme.openPicker()"><span class="qs-row-icon"><i class="ph-bold ph-palette" aria-hidden="true"></i></span><span class="qs-row-label">Tema</span><i class="ph-bold ph-caret-right qs-row-go" aria-hidden="true"></i></button>
+    </div>
+
+    <p class="qs-menu-group">Aiuto</p>
+    <div class="qs-menu-list">
+      <button type="button" class="qs-list-row" id="drawerPwaInstallBtn" onclick="app.closeAvatarMenu(); app.promptPwaInstall()"><span class="qs-row-icon"><i class="ph-bold ph-device-mobile" aria-hidden="true"></i></span><span class="qs-row-label">Guida installazione</span><i class="ph-bold ph-caret-right qs-row-go" aria-hidden="true"></i></button>
     </div>
 
     <div class="qs-menu-foot">
@@ -315,55 +329,121 @@
   <!-- ============ NUOVA SEGNALAZIONE ============ -->
   <div id="newReportModal" class="modal-overlay qs-modal qs-modal--sheet">
     <div class="qs-modal-panel" role="dialog" aria-modal="true" aria-labelledby="qsReportTitle">
-      <button type="button" class="qs-modal-close" data-close-modal aria-label="Chiudi"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
-      <h2 class="qs-modal-title" id="qsReportTitle">Segnala un fatto</h2>
-      <p class="qs-help">Racconta cos'è successo e proponi i punti. Votano tutti, decide il Master.</p>
+      <div class="qs-sheet-head">
+        <div>
+          <h2 class="qs-modal-title" id="qsReportTitle">Segnala un fatto</h2>
+          <p class="qs-help">Votano tutti, decide il Master.</p>
+        </div>
+        <button type="button" class="qs-modal-close" data-close-modal aria-label="Chiudi"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+      </div>
 
-      <form id="formNewReport" class="qs-report-form">
-        <section class="qs-step" aria-labelledby="qsStep1">
-          <h3 class="qs-step-head" id="qsStep1"><span class="qs-step-num" aria-hidden="true">1</span>Cosa è successo</h3>
+      <form id="formNewReport" class="qs-report-form qs-wizard" novalidate>
+        <!-- PASSO 1 -->
+        <section class="qs-step is-open" data-step="1">
+          <button type="button" class="qs-step-head" onclick="app.qsStepGo(1)" aria-expanded="true" aria-controls="qsStepBody1">
+            <span class="qs-step-num" aria-hidden="true">1</span>
+            <span class="qs-step-titles"><span class="qs-step-title">Cosa è successo</span><span class="qs-step-sum" id="qsStepSum1"></span></span>
+            <span class="qs-step-check" aria-hidden="true"><i class="ph-bold ph-check"></i></span>
+          </button>
+          <div class="qs-step-body" id="qsStepBody1"><div class="qs-step-inner">
+            <label class="qs-label" for="reportTitoloInput">Titolo *</label>
+            <input type="text" id="reportTitoloInput" class="qs-input" placeholder="Es. Gucci con gli occhiali da sole" maxlength="90">
 
-          <label class="qs-label" for="reportEventoSelect">Evento dal regolamento</label>
-          <select id="reportEventoSelect" class="qs-input"></select>
+            <label class="qs-label" for="reportDescInput">Racconta cosa è successo *</label>
+            <textarea id="reportDescInput" class="qs-input" rows="3" placeholder="Dove, quando, cosa è successo di preciso?"></textarea>
 
-          <label class="qs-label" for="reportCustomCatInput">Oppure scrivi tu la categoria</label>
-          <input type="text" id="reportCustomCatInput" class="qs-input" placeholder="Es. Aneddoto assurdo durante l'appello">
+            <span class="qs-label">Categoria dell'evento</span>
+            <div class="qs-seg" role="radiogroup" aria-label="Tipo di categoria">
+              <button type="button" class="qs-seg-btn is-on" role="radio" aria-checked="true" data-cat-mode="rule" onclick="app.qsCatMode('rule')"><i class="ph-bold ph-scroll" aria-hidden="true"></i>Regolamento</button>
+              <button type="button" class="qs-seg-btn" role="radio" aria-checked="false" data-cat-mode="free" onclick="app.qsCatMode('free')"><i class="ph-bold ph-pencil-simple" aria-hidden="true"></i>A scelta</button>
+            </div>
+            <div class="qs-cat-pane" data-cat-pane="rule">
+              <select id="reportEventoSelect" class="qs-input qs-native-hidden" aria-hidden="true" tabindex="-1"></select>
+              <div class="qs-rule-dd" id="qsRuleDD">
+                <button type="button" class="qs-rule-trigger" id="qsRuleTrigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="qsRuleList" onclick="app.qsRuleToggle()">
+                  <span class="qs-rule-trigger-text" id="qsRuleTriggerText">Scegli una regola…</span>
+                  <i class="ph-bold ph-caret-down qs-rule-caret" aria-hidden="true"></i>
+                </button>
+                <div class="qs-rule-pop" id="qsRulePop"><div class="qs-rule-pop-inner">
+                  <ul class="qs-rule-list" id="qsRuleList" role="listbox" aria-label="Regole del regolamento"></ul>
+                </div></div>
+              </div>
+              <p class="qs-field-hint" id="qsReportRuleHint">Scegliendo una regola, i punti si compilano da soli.</p>
+            </div>
+            <div class="qs-cat-pane" data-cat-pane="free" hidden>
+              <input type="text" id="reportCustomCatInput" class="qs-input" placeholder="Es. Aneddoto durante l'appello" aria-label="Categoria a scelta" maxlength="60">
+              <p class="qs-field-hint">Scrivi tu la categoria: i punti li scegli al passo 3.</p>
+            </div>
 
-          <label class="qs-label" for="reportTitoloInput">Titolo *</label>
-          <input type="text" id="reportTitoloInput" class="qs-input" placeholder="Es. Gucci si presenta con occhiali da sole in aula..." required>
-
-          <label class="qs-label" for="reportDescInput">Racconta *</label>
-          <textarea id="reportDescInput" class="qs-input" rows="3" placeholder="Racconta esattamente cosa è successo..." required></textarea>
+            <p class="qs-step-error" id="qsStepErr1" role="alert"></p>
+            <button type="button" class="qs-btn qs-btn--primary qs-btn--block qs-step-next" onclick="app.qsStepNext(1)"><span>Avanti: chi era presente</span><i class="ph-bold ph-arrow-down" aria-hidden="true"></i></button>
+          </div></div>
         </section>
 
-        <section class="qs-step" aria-labelledby="qsStep2">
-          <h3 class="qs-step-head" id="qsStep2"><span class="qs-step-num qs-step-num--green" aria-hidden="true">2</span>Chi c'entra</h3>
-          <span class="qs-label qs-label--flush">Tocca uno o più personaggi *</span>
-          <div id="reportCharPickerMulti" class="qs-chip-picker"></div>
-          <input type="hidden" id="reportSelectedCharsHidden" required>
+        <!-- PASSO 2 -->
+        <section class="qs-step" data-step="2">
+          <button type="button" class="qs-step-head" onclick="app.qsStepGo(2)" aria-expanded="false" aria-controls="qsStepBody2">
+            <span class="qs-step-num qs-step-num--green" aria-hidden="true">2</span>
+            <span class="qs-step-titles"><span class="qs-step-title">Chi era presente</span><span class="qs-step-sum" id="qsStepSum2" data-todo="Docenti e compagni presenti"></span></span>
+            <span class="qs-step-check" aria-hidden="true"><i class="ph-bold ph-check"></i></span>
+          </button>
+          <div class="qs-step-body" id="qsStepBody2"><div class="qs-step-inner">
+            <p class="qs-help qs-step-help">Tocca tutte le persone coinvolte: anche più di una.</p>
+            <div class="qs-seg qs-seg--tabs" role="tablist" aria-label="Docenti o compagni">
+              <button type="button" class="qs-seg-btn is-on" role="tab" aria-selected="true" data-kind-tab="doc" onclick="app.qsPickKind('doc')">Docenti <span class="qs-seg-n" id="qsKindNdoc">0</span></button>
+              <button type="button" class="qs-seg-btn" role="tab" aria-selected="false" data-kind-tab="col" onclick="app.qsPickKind('col')">Compagni <span class="qs-seg-n" id="qsKindNcol">0</span></button>
+            </div>
+            <div class="qs-picker-search">
+              <i class="ph-bold ph-magnifying-glass" aria-hidden="true"></i>
+              <input type="search" id="qsCharSearch" class="qs-input" placeholder="Cerca un nome…" aria-label="Cerca un personaggio" autocomplete="off">
+            </div>
+            <div id="reportCharPickerMulti" class="qs-chip-picker"></div>
+            <input type="hidden" id="reportSelectedCharsHidden">
+
+            <p class="qs-step-error" id="qsStepErr2" role="alert"></p>
+            <button type="button" class="qs-btn qs-btn--primary qs-btn--block qs-step-next" onclick="app.qsStepNext(2)"><span>Avanti: prova e punti</span><i class="ph-bold ph-arrow-down" aria-hidden="true"></i></button>
+          </div></div>
         </section>
 
-        <section class="qs-step" aria-labelledby="qsStep3">
-          <h3 class="qs-step-head" id="qsStep3"><span class="qs-step-num qs-step-num--tomato" aria-hidden="true">3</span>Prova e punti</h3>
+        <!-- PASSO 3 -->
+        <section class="qs-step" data-step="3">
+          <button type="button" class="qs-step-head" onclick="app.qsStepGo(3)" aria-expanded="false" aria-controls="qsStepBody3">
+            <span class="qs-step-num qs-step-num--tomato" aria-hidden="true">3</span>
+            <span class="qs-step-titles"><span class="qs-step-title">Prova e punti</span><span class="qs-step-sum" id="qsStepSum3" data-todo="Foto e punti da proporre"></span></span>
+            <span class="qs-step-check" aria-hidden="true"><i class="ph-bold ph-check"></i></span>
+          </button>
+          <div class="qs-step-body" id="qsStepBody3"><div class="qs-step-inner">
+            <span class="qs-label qs-label--flush">Prova <small>(facoltativa, ma aiuta i voti)</small></span>
+            <div class="qs-photo-row">
+              <label class="qs-btn qs-btn--ghost qs-file-btn">
+                <i class="ph-bold ph-camera" aria-hidden="true"></i><span>Galleria o fotocamera</span>
+                <input type="file" id="reportPhotoFileInput" accept="image/*" class="qs-visually-hidden" onchange="app.handleReportPhotoUpload(event)">
+              </label>
+              <input type="url" id="reportFotoUrlInput" class="qs-input" placeholder="…oppure incolla un link https://" aria-label="Link della foto">
+            </div>
+            <div id="reportPhotoPreviewContainer" class="qs-photo-preview" style="display: none;">
+              <img id="reportPhotoPreviewImg" alt="Anteprima della prova">
+              <button type="button" class="qs-icon-btn qs-photo-remove" onclick="app.removeReportPhotoUpload()" aria-label="Rimuovi la foto"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+            </div>
 
-          <span class="qs-label qs-label--flush">Foto o prova</span>
-          <div class="qs-photo-row">
-            <label class="qs-btn qs-btn--ghost qs-file-btn">
-              <i class="ph-bold ph-camera" aria-hidden="true"></i><span>Galleria o fotocamera</span>
-              <input type="file" id="reportPhotoFileInput" accept="image/*" class="qs-visually-hidden" onchange="app.handleReportPhotoUpload(event)">
-            </label>
-            <input type="url" id="reportFotoUrlInput" class="qs-input" placeholder="…oppure incolla un link https://" aria-label="Link della foto">
-          </div>
-          <div id="reportPhotoPreviewContainer" class="qs-photo-preview" style="display: none;">
-            <img id="reportPhotoPreviewImg" alt="Anteprima della prova">
-            <button type="button" class="qs-icon-btn qs-photo-remove" onclick="app.removeReportPhotoUpload()" aria-label="Rimuovi la foto"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
-          </div>
+            <label class="qs-label" for="reportPuntiInput">Punti proposti *</label>
+            <div class="qs-pts" id="qsPtsBox" data-sign="zero">
+              <button type="button" class="qs-pts-btn" onclick="app.qsPtsStep(-5)" aria-label="Togli 5 punti"><i class="ph-bold ph-minus" aria-hidden="true"></i></button>
+              <div class="qs-pts-val">
+                <input type="number" id="reportPuntiInput" class="qs-pts-input" inputmode="numeric" step="5" value="0" aria-describedby="qsPtsLabel">
+                <span class="qs-pts-label" id="qsPtsLabel">punti</span>
+              </div>
+              <button type="button" class="qs-pts-btn" onclick="app.qsPtsStep(5)" aria-label="Aggiungi 5 punti"><i class="ph-bold ph-plus" aria-hidden="true"></i></button>
+            </div>
+            <p class="qs-field-hint qs-pts-hint" id="qsPtsHint">Usa + e − (5 alla volta): sopra lo zero è un bonus, sotto un malus.</p>
 
-          <label class="qs-label" for="reportPuntiInput">Punti proposti (+ o −) *</label>
-          <input type="number" id="reportPuntiInput" class="qs-input qs-points-input" value="25" required>
+            <p class="qs-step-error" id="qsStepErr3" role="alert"></p>
+          </div></div>
         </section>
 
-        <button type="submit" class="qs-btn qs-btn--no qs-btn--block">Invia al Master</button>
+        <div class="qs-sheet-foot">
+          <button type="submit" class="qs-btn qs-btn--primary qs-btn--block"><span>Invia al Master</span><i class="ph-bold ph-paper-plane-tilt" aria-hidden="true"></i></button>
+        </div>
       </form>
     </div>
   </div>
@@ -517,7 +597,7 @@
   </script>
 
   <!-- SCRIPTS -->
-  <script src="data.js?v=20261207a"></script>
+  <script src="data.js?v=20261220a"></script>
   <script src="quizshow/christmas.js?v=20261208a"></script>
   <script src="app.js?v=20261208a"></script>
   <script src="quizshow/logic.js?v=20261114d"></script>
@@ -528,6 +608,7 @@
   <script src="quizshow/screen-squadra.js?v=20261114b"></script>
   <script src="quizshow/screen-info.js?v=20261207a"></script>
   <script src="quizshow/screen-master.js?v=20261208a"></script>
-  <script src="quizshow/novita.js?v=20261208b"></script>
+  <script src="quizshow/novita.js?v=20261220a"></script>
+  <script src="quizshow/ux.js?v=20261220a"></script>
 </body>
 </html>

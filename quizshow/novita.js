@@ -7,17 +7,19 @@
    Per un nuovo avviso in futuro: cambiare id, data, testi e righe qui sotto. */
 (function () {
   const NOVITA = {
-    id: '2026-12-08',
-    until: '2026-12-31',            // dopo questa data l'avviso non appare più a nessuno
+    id: '2026-12-15',
+    until: '2027-01-10',            // dopo questa data l'avviso non appare più a nessuno
     maxShows: 3,
-    kicker: "Aggiornamento dell'8 dicembre",
-    intro: "Allenatori, in studio è cambiato qualcosa. Ecco cosa c'è di nuovo:",
+    kicker: "Aggiornamento di fine dicembre",
+    intro: "Il gioco e i punti restano uguali, e tanti piccoli errori sono sistemati. Ecco cosa trovi di nuovo:",
     items: [
-      ['Correggi entro 30 minuti', 'Testo e punti delle tue segnalazioni. I voti ripartono da zero.'],
-      ['Foto in ogni momento', 'Aggiungi la prova anche dopo il verdetto del Master.'],
-      ['Natale in studio', "Neve, lucine e paesaggio nell'Evento. La neve si spegne dal menu."],
-      ['Quiz Show chiaro o Notturno', "Il vecchio tema non c'è più e il Notturno ora si legge meglio."],
-      ['Bug sistemati', '"Manda una prova in Bacheca" dalle caselle del calendario ora apre la segnalazione già pronta. E altri piccoli ritocchi.']
+      ['Home nuova', "In alto la tua posizione; le novità dall'ultima visita scorrono da sole."],
+      ['Segnala in tre passi', "Cosa è successo, chi c'era, la prova. Il tasto Avanti è sempre in basso."],
+      ['Reazioni e "Io c\'ero"', "Sotto ogni segnalazione: tocca 😂 🔥 😱 👏 o \"Io c'ero\" se eri presente. Non sono commenti e non mandano notifiche; ritocca per toglierle."],
+      ['Bacheca più ordinata', 'Voti senza scorrere, commenti come in una chat e le segnalazioni già decise si sfogliano trascinando di lato.'],
+      ['Salita sul podio', "Se entri tra i primi tre, in Classifica vedi la tua scalata fino al podio. Si spegne dalle Impostazioni."],
+      ['Evento', "Calendario dell'Avvento con le caselle da scartare e, in Home, il conto alla rovescia per Capodanno."],
+      ['Impostazioni e accesso', 'Menu più chiaro con posto e punti, tema Notturno che riposa gli occhi. Se sbagli la password te lo dice sotto i campi.']
     ]
   };
 

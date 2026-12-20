@@ -990,3 +990,26 @@ const COLOR_PALETTES = [
     }
   }
 ];
+
+// ============================================================
+// EVENTI IN PIÙ, mostrati in Home sotto l'evento principale (CURRENT_EVENT).
+// Un countdown mostra il titolo e il timer (giorni, ore, minuti, secondi).
+// - tema: "capodanno" | "verde" | "natale" | "base"
+// - countdownTo: data e ora di arrivo, ora italiana (dopo, compare fineTesto)
+// - nascondiDopo: da questa data e ora il riquadro sparisce da solo (facoltativo)
+// - logo: immagine del sito (facoltativa); senza logo si può usare bgLetter: "A"
+// - active: false per nasconderlo subito
+// ============================================================
+const EXTRA_EVENTS = [
+  {
+    id: "capodanno-2027",
+    type: "countdown",
+    active: true,
+    tema: "capodanno",
+    titolo: "Capodanno 2027",
+    sottotitolo: "Conto alla rovescia per la mezzanotte",
+    countdownTo: "2027-01-01T00:00:00",
+    fineTesto: "Buon 2027! 🥂",
+    nascondiDopo: "2027-01-02T00:00:00"
+  }
+];
