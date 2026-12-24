@@ -7753,6 +7753,42 @@
         `<button type="button" class="qs-btn qs-btn--primary" onclick="app.qsBachecaView('tutte');window.scrollTo(0, 0)">${this.qsIcon('crown', 'fill')}<span>${n === 1 ? 'Hai 1 verdetto da dare' : `Hai ${n} verdetti da dare`}</span></button>`) : out;
     };
 
+    // ----- Chi ha votato sì e chi no: solo per il Master, chiuso finché non lo tocchi -----
+    // Nel Pannello Master e per gli altri giocatori non compare niente.
+    const whoVoted = (app, r, sheet) => {
+      const esc = t => app.escapeHtml(t), rid = app.jsId(r.id), v = r.voters || {};
+      const open = (sheet ? app._qsWhoSheet : app._qsWhoCard) === rid, id = `qsWho${sheet ? 'S' : ''}-${rid}`;
+      const users = toList(app.getData('fanta_users')).map(u => u && u.username).filter(Boolean);
+      const people = users.length ? users : INITIAL_USERS.map(u => u.username);
+      const voted = n => v[n] === 1 || v[n] === -1;
+      const all = people.concat(Object.keys(v).filter(n => !people.includes(n) && voted(n)));
+      const name = n => `<li><span class="qs-sticker qs-sticker--sm" aria-hidden="true">${app.getUserAvatarHtml(n, '100%', '14px')}</span><span>${n === app.currentUser.username ? 'Tu' : esc(n)}${n === r.autore ? ' <small>ha segnalato</small>' : ''}</span></li>`;
+      const group = (cls, label, list) => `<div class="${cls}"><b>${label} · ${list.length}</b>${list.length ? `<ul role="list">${list.map(name).join('')}</ul>` : '<p>Nessuno</p>'}</div>`;
+      const miss = all.filter(n => !voted(n));
+      return `
+        <div class="qs-who">
+          <button type="button" class="qs-who-btn" aria-expanded="${open}" aria-controls="${id}" onclick="app.qsWhoToggle('${rid}', ${!!sheet}, this)"><span>Chi ha votato</span>${app.qsIcon('caret-down', 'bold')}</button>
+          <div class="qs-who-list" id="${id}"${open ? '' : ' hidden'}>
+            ${group('qs-who-y', 'Sì', all.filter(n => v[n] === 1))}
+            ${group('qs-who-n', 'No', all.filter(n => v[n] === -1))}
+            ${miss.length ? group('qs-who-m', r.stato !== 'in_attesa' ? 'Non ha votato' : miss.length === 1 ? 'Manca' : 'Mancano', miss) : ''}
+          </div>
+        </div>`;
+    };
+    P.qsWhoToggle = function (rid, sheet, btn) {
+      const open = btn.getAttribute('aria-expanded') !== 'true';
+      this[sheet ? '_qsWhoSheet' : '_qsWhoCard'] = open ? rid : null;
+      btn.setAttribute('aria-expanded', open);
+      btn.nextElementSibling.hidden = !open;
+    };
+    const baseMeter85 = P.qsVoteMeter;
+    P.qsVoteMeter = function (r) {
+      const html = baseMeter85.apply(this, arguments);
+      return this._qsInPanel || !isBoss(this) ? html : html + whoVoted(this, r, false);
+    };
+    const baseOpen85 = P.qsBachecaOpen;
+    P.qsBachecaOpen = function () { this._qsWhoCard = null; return baseOpen85.apply(this, arguments); };
+
     // ----- Il foglio -----
     const box = () => document.getElementById('qsRegia');
     const inputOf = d => d.querySelector('.qs-regia-step input');
@@ -7793,6 +7829,7 @@
           <div class="qs-regia-body">
             ${foto ? `<img class="qs-regia-foto" src="${esc(foto)}" alt="" onerror="this.remove()">` : ''}
             ${full && r.descrizione ? `<p class="qs-regia-txt">${esc(r.descrizione)}</p>` : ''}
+            ${whoVoted(this, r, true)}
             <ul class="qs-regia-facts" role="list">${facts.join('')}</ul>
           </div>
           <footer class="qs-regia-foot">
@@ -7817,6 +7854,7 @@
       const d = document.createElement('dialog');
       d.id = 'qsRegia'; d.className = 'qs-regia';
       d.setAttribute('aria-labelledby', 'qsRegiaT');
+      this._qsWhoSheet = null;
       d.innerHTML = this.qsRegiaHtml(r, !!full);
       this._qsRegia = { rid, full: !!full, stato: r.stato, back: document.activeElement, sig: '' };
       d.addEventListener('cancel', e => { e.preventDefault(); this.qsRegiaClose(); });
@@ -7873,7 +7911,7 @@
         else if (r.stato === st.stato) {
           const tmp = document.createElement('div');
           tmp.innerHTML = this.qsRegiaHtml(r, st.full);
-          ['.qs-regia-head p', '.qs-regia-facts'].forEach(q => {
+          ['.qs-regia-head p', '.qs-who-list', '.qs-regia-facts'].forEach(q => {
             const a = d.querySelector(q), b = tmp.querySelector(q);
             if (a && b && a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML;
           });

@@ -5581,3 +5581,28 @@ html.qs-regia-lock { overflow: hidden; }
 :root[data-qs-tema="notturno"] .qs-regia .is-no { color: #ff8a70; }
 :root[data-qs-tema="notturno"] .qs-regia-facts button { color: #9fb6ff; }
 @media (prefers-reduced-motion: reduce) { .qs-regia[open], .qs-regia::backdrop { animation: none; } .qs-crown, .qs-regia-open { transition: none; }}
+
+/* ---------- Solo Master: "Chi ha votato" sotto la barra dei voti e nel foglio del verdetto (scelta della Master, 24 dicembre) ---------- */
+.qs-who-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 6px 0 0; border: 0; background: none; color: var(--qs-ink); font: 700 14.5px/1.2 var(--qs-font-body); cursor: pointer; }
+.qs-who-btn i { font-size: 14px; transition: transform .2s ease; }
+.qs-who-btn[aria-expanded="true"] i { transform: rotate(180deg); }
+.qs-who-btn:focus-visible { outline: 3px solid var(--qs-focus); outline-offset: 2px; border-radius: 6px; }
+.qs-vcard .qs-who-btn { margin-bottom: -10px; }
+.qs-vcard .qs-who-btn[aria-expanded="true"] { margin-bottom: 0; }
+.qs-regia .qs-who { margin: -6px 0; }
+.qs-regia .qs-who-list { margin-bottom: 6px; }
+.qs-who-list { display: grid; gap: 9px; }
+.qs-who-list[hidden] { display: none; }
+.qs-who-list > div { padding: 9px 10px 10px; border: 2px solid var(--qs-ink); border-radius: 13px; color: var(--qs-ink); }
+.qs-who-list > .qs-who-y { background: color-mix(in srgb, var(--qs-green) 26%, var(--qs-card)); }
+.qs-who-list > .qs-who-n { background: color-mix(in srgb, var(--qs-tomato) 18%, var(--qs-card)); }
+.qs-who-list > .qs-who-m { border-color: var(--qs-rule); color: var(--qs-muted); }
+.qs-who-list b { display: block; margin-bottom: 7px; font: 700 14px/1.2 var(--qs-font-body); }
+.qs-who-list ul { display: flex; flex-wrap: wrap; gap: 7px 12px; margin: 0; padding: 0; list-style: none; }
+.qs-who-list li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 14.5px; font-weight: 600; line-height: 1.2; }
+.qs-who-list li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.qs-who-list .qs-sticker { flex: none; width: 24px; height: 24px; }
+.qs-who-list small { font-size: 13px; font-weight: 500; color: var(--qs-muted); }
+.qs-who-list p { margin: 0; font-size: 14.5px; }
+:root[data-qs-tema="notturno"] .qs-who-list > :is(.qs-who-y, .qs-who-n) { border-color: var(--qs-night-line); }
+@media (prefers-reduced-motion: reduce) { .qs-who-btn i { transition: none; } }
