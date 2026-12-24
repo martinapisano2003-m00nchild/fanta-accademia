@@ -1317,7 +1317,7 @@
             </span>
             ${people.length ? `<span class="qs-chat-stack">${stack}</span>` : ''}
             ${full
-              ? `<button type="button" class="qs-chat-expand" onclick="app.qsChatFull(null)" aria-label="Chiudi i commenti a tutto schermo">${this.qsIcon('arrows-in-simple', 'bold')}</button>`
+              ? `<button type="button" class="qs-chat-expand" onclick="app.qsChatFull(null)" aria-label="Chiudi i commenti">${this.qsIcon('x', 'bold')}</button>`
               : list.length ? `<button type="button" class="qs-chat-expand" onclick="app.qsChatFull('${rid}')" aria-label="Apri i commenti a tutto schermo">${this.qsIcon('arrows-out-simple', 'bold')}</button>` : ''}
           </header>`;
 
@@ -2241,7 +2241,8 @@
     return box.innerHTML;
   };
 
-  // Lista: parte dal 4° (i primi tre sono sul podio); al posto delle emoji della squadra, il movimento della settimana
+  // Lista completa dal 1° all'ultimo, anche con il podio sopra (richiesta della Master, 23 dicembre).
+  // Accanto al nome solo il segno verde/rosso dei posti guadagnati o persi in 7 giorni: niente punti della settimana.
   const baseBoardList = P.qsBoardList;
   P.qsBoardList = function (rows, me) {
     const html = baseBoardList.apply(this, arguments);
@@ -2257,22 +2258,19 @@
     }
     const box = document.createElement('div');
     box.innerHTML = html;
-    const fromFour = rows.length > 3;
     box.querySelectorAll('.qs-board-row').forEach(b => {
       const r = rows.find(x => x.username === b.dataset.coach);
-      // 4° e 5° posto: un colore anche per loro, dopo oro / argento / bronzo
-      if (r && (r.rank === 4 || r.rank === 5)) {
+      // Primi cinque: oro, argento, bronzo, verde acqua e lilla
+      if (r && r.rank <= 5) {
         b.classList.add(`qs-board-row--${r.rank}`);
         const rk = b.querySelector('.qs-board-rank');
         if (rk) rk.classList.add(`qs-board-rank--${r.rank}`);
       }
-      if (fromFour && r && r.rank <= 3) { b.closest('li').remove(); return; }
       const squad = b.querySelector('.qs-board-squad:not(.qs-board-squad--none)');
-      const m = week ? { pts: r ? r.points : 0, d: 0 } : (moves[b.dataset.coach] || { pts: 0, d: 0 });
-      const txt = week
-        ? `<b>${qsNumUx(r ? r.total : 0)}</b> pt in totale`
-        : m.pts ? `<b class="${m.pts > 0 ? 'is-pos' : 'is-neg'}">${QSLogic.formatPoints(m.pts)}</b> questa settimana` : '<b>0</b> pt in settimana';
-      const line = `<span class="qs-board-move-line">${moveChip(this, m, 'qs-board-move')}<span>${txt}</span></span>`;
+      const m = moves[b.dataset.coach];
+      const line = week ? `<span class="qs-board-move-line"><span><b>${qsNumUx(r ? r.total : 0)}</b> pt in totale</span></span>` : '';
+      const chip = moveChip(this, m, 'qs-board-move');
+      if (chip) b.querySelector('.qs-board-name').insertAdjacentHTML('beforeend', chip);
       // Il totale non è un bonus: numero grande e neutro, non la pillola verde (in Settimana: i punti della settimana)
       const pill = b.querySelector(':scope > .qs-points');
       if (pill && r) pill.outerHTML = week
@@ -2283,12 +2281,8 @@
       if (squad) squad.outerHTML = line;
       else { const none = b.querySelector('.qs-board-squad--none'); if (none && r && r.role !== 'master' && r.confirmed) none.outerHTML = line; }
     });
-    if (fromFour) {
-      const h = box.querySelector('#qsBoardTitle');
-      if (h) h.textContent = 'Dal 4° posto in giù';
-      const n = box.querySelector('.qs-board-all .qs-home-h .qs-chip');
-      if (n) n.textContent = rows.length - 3;
-    }
+    const h = box.querySelector('#qsBoardTitle');
+    if (h) h.textContent = 'Classifica completa';
     return box.innerHTML;
   };
 
@@ -2321,7 +2315,7 @@
     if (!user || user.role === 'master') return;
     const me = rows.find(r => r.username === user.username);
     const row = root.querySelector('.qs-board-row.is-me');
-    if (!me || !row) return;
+    if (!me || !row || me.rank <= 3) return;   // sul podio ti vedi già in alto
     const week = mode === 'week';
     const gap = this.qsGapLine(me, rows);
     const m = week ? null : this._qsMoves[user.username];
@@ -3384,42 +3378,25 @@
     document.addEventListener('focusout', () => setTimeout(sync, 250));
   })();
 
-  // ---------- 21. La sala commenta: la barra di navigazione diventa la barra per scrivere (e torna indietro) ----------
-  // Quando il foglio si apre (html.qs-chat-lock compare) mettiamo qs-chat-opening per un attimo: la barra blu
-  // nasce nello stesso punto della barra di navigazione. Quando si chiude mettiamo qs-nav-return: la barra
-  // di navigazione riprende il suo colore e le icone rientrano. Solo all'apertura/chiusura, non a ogni aggiornamento.
+  // ---------- 21. La sala commenta: entrata animata ----------
+  // Quando il foglio dei commenti si apre (html.qs-chat-lock compare) mettiamo qs-chat-opening per un attimo:
+  // l'animazione parte solo all'apertura, non a ogni aggiornamento.
   (function () {
     const root = document.documentElement;
     let was = root.classList.contains('qs-chat-lock');
     let t = 0;
     const pulse = (cls, ms) => {
-      root.classList.remove('qs-chat-opening', 'qs-nav-return');
+      root.classList.remove('qs-chat-opening');
       void root.offsetWidth;
       root.classList.add(cls);
       clearTimeout(t);
       t = setTimeout(() => root.classList.remove(cls), ms);
     };
-    // 22. logo e profilo restano in alto sopra la chat: misuriamo la testata per lasciarle spazio
-    const setHeadH = () => {
-      const h = document.querySelector('.qs-header');
-      if (!h) return;
-      const locked = root.classList.contains('qs-chat-lock');
-      if (locked) root.classList.remove('qs-chat-lock');   // misura la testata al suo posto normale
-      const r = h.getBoundingClientRect();
-      if (locked) root.classList.add('qs-chat-lock');
-      root.style.setProperty('--qs-chat-head-h', `${Math.round(r.height)}px`);
-      root.style.setProperty('--qs-chat-head-l', `${Math.round(r.left)}px`);
-      root.style.setProperty('--qs-chat-head-w', `${Math.round(r.width)}px`);
-    };
-    window.addEventListener('resize', () => {
-      if (root.classList.contains('qs-chat-lock')) setHeadH();
-    });
     new MutationObserver(() => {
       const now = root.classList.contains('qs-chat-lock');
       if (now === was) return;
       was = now;
-      if (now) setHeadH();
-      pulse(now ? 'qs-chat-opening' : 'qs-nav-return', now ? 450 : 350);
+      if (now) pulse('qs-chat-opening', 450);
     }).observe(root, { attributes: true, attributeFilter: ['class'] });
   })();
 
@@ -5226,69 +5203,62 @@
 
   const salaFace = (app, a, cls = '') => `<span class="qs-sticker qs-sticker--sm ${cls}" aria-hidden="true">${app.getUserAvatarHtml(a, '100%', '12px')}</span>`;
 
-  // La barra sopra i voti (o sotto la scheda, se la segnalazione è già decisa)
-  P.qsSalaBar = function (r, peek) {
+  // Una riga sotto i voti (o sotto la scheda, se la segnalazione è già decisa): "Io c'ero", il fumetto dei commenti
+  // al centro e "Reagisci" (scelta della Master, 23 dicembre). Il fumetto apre i commenti a metà schermo;
+  // "Reagisci" apre le quattro faccine sopra il tasto.
+  P.qsSalaBar = function (r) {
     const rid = this.jsId(r.id);
     const me = this.currentUser ? this.currentUser.username : '';
     const closed = r.stato !== 'in_attesa';
     const { wit, reacts } = this.qsSalaSocial(r);
-    const faces = wit.slice(0, 3).map(a => salaFace(this, a, 'qs-sala-face')).join('');
-    const iWit = !!me && wit.includes(me);
-    const own = !!me && r.autore === me;
-    let witHtml = '';
-    if (!closed && !own) {
-      witHtml = `<button type="button" class="qs-sala-wit${iWit ? ' is-on' : ''}" aria-pressed="${iWit}" onclick="app.qsSalaWitness('${rid}', this)">`
-        + (iWit ? `${this.qsIcon('check-fat', 'fill')}<b>C'eri anche tu</b><span class="qs-visually-hidden"> (tocca per togliere)</span>` : `${this.qsIcon('eyes', 'fill')}<b>Io c'ero</b>`)
-        + (wit.length ? `<span class="qs-sala-faces">${faces}</span><span class="qs-sala-n">${iWit ? (wit.length === 1 ? '1 testimone' : `${wit.length} testimoni`) : wit.length}</span>` : '')
-        + (iWit ? '' : `<span class="qs-visually-hidden">${wit.length === 1 ? '1 testimone' : `${wit.length} testimoni`}</span>`) + `</button>`;
-    } else if (wit.length) {
-      witHtml = `<span class="qs-sala-wit is-static">${this.qsIcon('eyes', 'fill')}<b>${wit.length === 1 ? '1 testimone' : `${wit.length} testimoni`}</b><span class="qs-sala-faces">${faces}</span></span>`;
-    }
-    // Senza "Io c'ero" (segnalazione decisa, nessun testimone) la riga dice cosa si può fare, invece di restare vuota a sinistra
-    if (!witHtml) witHtml = `<span class="qs-sala-relabel" aria-hidden="true">Reagisci</span>`;
-    const reHtml = SALA_REACT.map(e => {
-      const n = reacts[e].length, on = !!me && reacts[e].includes(me);
-      return `<button type="button" class="qs-sala-re${on ? ' is-on' : ''}${n ? '' : ' is-zero'}" aria-pressed="${on}" aria-label="${SALA_REACT_NAME[e]}: ${n} ${n === 1 ? 'reazione' : 'reazioni'}" onclick="app.qsSalaReact('${rid}', '${e}', this)"><span aria-hidden="true">${e}</span>${n ? `<span class="qs-sala-n">${n}</span>` : ''}</button>`;
-    }).join('');
-    let peekHtml = '';
-    const talk = this.qsTalk(r);
-    // Un solo riquadro per i commenti: numero, volti, "propone" in piccolo, ultimo commento e "Scrivi" (o "Leggi")
-    if (peek && (talk.length || !closed)) {
-      const n = talk.length;
-      const last = talk[n - 1];
-      const people = [...new Set(talk.map(c => c.autore).filter(Boolean))];
-      const stack = people.slice(0, 3).map(a => salaFace(this, a, 'qs-sala-boxface')).join('');
-      const prop = this.qsSalaProposal(talk, r);
-      const asked = Number(r.punti);
-      let propHtml = '';
-      if (prop) {
-        const d = Number.isFinite(asked) && asked ? prop.pts - asked : 0;
-        const k = d === 0 ? 'eq' : d < 0 ? 'less' : 'more';
-        propHtml = `<span class="qs-sala-boxprop is-${k}" title="La sala propone">propone <b>${QSLogic.formatPoints(prop.pts)}</b>${d ? this.qsIcon(d < 0 ? 'arrow-down' : 'arrow-up', 'bold') : ''}</span>`;
-      }
-      const line = last
-        ? `<span class="qs-sala-boxlast"><b>${this.escapeHtml(last.autore || '?')}:</b> ${this.escapeHtml(last.testo)}</span>`
-        : `<span class="qs-sala-boxlast is-empty">Nessun commento: scrivi per primo</span>`;
-      peekHtml = `<button type="button" class="qs-sala-box" onclick="app.qsChatFull('${rid}')">`
-        + `<span class="qs-sala-boxtop">${this.qsIcon('chat-circle-dots', 'fill')}<b>${n ? `${n} ${n === 1 ? 'commento' : 'commenti'}` : 'Commenti'}</b>`
-        + (stack ? `<span class="qs-sala-boxfaces">${stack}</span>` : '') + propHtml
-        + `<span class="qs-sala-boxgo">${closed ? 'Leggi' : 'Scrivi'}${this.qsIcon(closed ? 'caret-right' : 'pencil-simple', 'bold')}</span></span>`
-        + line + `</button>`;
+    const sr = x => `<span class="qs-visually-hidden">${x}</span>`;
+    const iWit = !!me && wit.includes(me), nw = wit.length;
+    const witWord = nw === 1 ? 'testimone' : 'testimoni';
+    const witHtml = !closed && r.autore !== me
+      ? `<button type="button" class="qs-trio-b qs-sala-wit${iWit ? ' is-on' : ''}" aria-pressed="${iWit}" onclick="app.qsSalaWitness('${rid}', this)">${iWit ? this.qsIcon('check-fat', 'fill') : this.qsIcon('eyes', 'fill')}<b>Io c'ero</b>${nw ? `<span class="qs-sala-n">${nw}</span>${sr(` ${witWord}`)}` : ''}</button>`
+      : `<span class="qs-trio-b is-static">${this.qsIcon('eyes', 'fill')}<b>${nw} ${witWord}</b></span>`;
+    const talk = this.qsTalk(r), n = talk.length, fresh = this.qsUnread(r);
+    let ball = '';
+    if (n || !closed) {
+      const say = n ? `${n} ${n === 1 ? 'commento' : 'commenti'}${fresh ? `, ${fresh} ${fresh === 1 ? 'nuovo' : 'nuovi'}` : ''}` : 'ancora nessuno';
+      ball = `<button type="button" class="qs-ball" onclick="app.qsChatFull('${rid}')" aria-haspopup="dialog" aria-label="Commenti: ${say}">${this.qsIcon('chat-circle-dots', 'fill')}${n ? `<span class="qs-ball-n${fresh ? ' is-new' : ''}" aria-hidden="true">${n}</span>` : ''}</button>`;
       this._qsSalaPeekFor = rid;
     }
-    return `<div class="qs-sala-bar"><div class="qs-sala-row${iWit && !closed ? ' is-me' : ''}">${witHtml}<span class="qs-sala-res" role="group" aria-label="Reazioni">${reHtml}</span></div>${peekHtml}</div>`;
+    const tot = SALA_REACT.reduce((t, e) => t + reacts[e].length, 0);
+    const mineRe = SALA_REACT.find(e => !!me && reacts[e].includes(me));
+    const top = mineRe || (tot ? SALA_REACT.slice().sort((a, b) => reacts[b].length - reacts[a].length)[0] : SALA_REACT[0]);
+    const open = this._qsReactOpen === rid;
+    const reHtml = `<span class="qs-trio-re"><button type="button" class="qs-trio-b${mineRe ? ' is-mine' : ''}" aria-expanded="${open}" onclick="app.qsReactToggle('${rid}')"><span class="qs-trio-em" aria-hidden="true">${top}</span><b>Reagisci</b>${tot ? `<span class="qs-sala-n">${tot}</span>${sr(tot === 1 ? ' reazione' : ' reazioni')}` : ''}</button>`
+      + `<span class="qs-trio-pop"${open ? '' : ' hidden'}>${this.qsSalaReactHtml(r)}</span></span>`;
+    return `<div class="qs-trio${ball ? '' : ' is-two'}">${witHtml}${ball}${reHtml}</div>`;
   };
+
+  // Le quattro faccine: si aprono e si chiudono senza ridisegnare la pagina; un tocco fuori o Esc le chiude
+  P.qsReactToggle = function (rid) {
+    this._qsReactOpen = rid && this._qsReactOpen !== rid ? rid : null;
+    const box = document.querySelector('#tab-social .qs-trio-re');
+    if (!box) return;
+    box.querySelector('.qs-trio-pop').hidden = !this._qsReactOpen;
+    box.querySelector('.qs-trio-b').setAttribute('aria-expanded', String(!!this._qsReactOpen));
+  };
+  document.addEventListener('pointerdown', e => {
+    if (window.app && app._qsReactOpen && !(e.target.closest && e.target.closest('.qs-trio-re'))) app.qsReactToggle(null);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && window.app && app._qsReactOpen) app.qsReactToggle(null); });
 
   const baseSalaBtns = P.qsVoteButtons;
   if (baseSalaBtns) P.qsVoteButtons = function (r) {
-    let bar = ''; try { bar = this.qsSalaBar(r, true); } catch (e) {}
-    return bar + baseSalaBtns.apply(this, arguments);
+    const html = baseSalaBtns.apply(this, arguments);
+    let bar = ''; try { bar = this.qsSalaBar(r); } catch (e) {}
+    // subito sotto SÌ e NO, prima di "Hai votato sì…"
+    const i = html.indexOf('<p class="qs-vote-hint">');
+    return i < 0 ? html + bar : html.slice(0, i) + bar + html.slice(i);
   };
   const baseSalaOwner = P.qsOwnerBox;
   if (baseSalaOwner) P.qsOwnerBox = function (r) {
     const html = baseSalaOwner.apply(this, arguments);
     if (!r || r.stato === 'in_attesa') return html;
-    let bar = ''; try { bar = this.qsSalaBar(r, true); } catch (e) {}
+    let bar = ''; try { bar = this.qsSalaBar(r); } catch (e) {}
     return bar + html;
   };
 
@@ -5317,6 +5287,7 @@
     const me = this.currentUser ? this.currentUser.username : '';
     const was = this.qsSalaSocial(rep).reacts[e].includes(me);
     salaPop(btn);
+    if (this._qsReactOpen) setTimeout(() => this.qsReactToggle(null), 260);
     this.qsSalaToggle(rep, SALA_CODE[e], !was, '');
   };
 
@@ -5341,18 +5312,15 @@
       let html = baseSalaComments.call(this, r2);
       html = html.replace(/<div class="qs-chat-quick"[\s\S]*?<\/div>\s*(?=<form)/, '');
       try { html = this.qsSalaFullHead(r, html, talk.length); } catch (e) {}
-      if (propHtml) html = html.replace('</header>', `</header>${propHtml}`);
-      return html;
+      const { wit } = this.qsSalaSocial(r);
+      const witLine = wit.length ? `<p class="qs-sheet-wit">${this.qsIcon('eyes', 'fill')}<span>${wit.length === 1 ? "C'era" : "C'erano"} <b>${wit.map(w => this.escapeHtml(w)).join(', ')}</b></span></p>` : '';
+      html = html.replace('</header>', `</header>${witLine}${propHtml}`);
+      return html.replace('aria-modal="true"', 'aria-modal="true" onclick="if (event.target === this) app.qsChatFull(null)"');
     }
     const closed = r.stato !== 'in_attesa';
     if (closed && !talk.length) return baseSalaComments.call(this, r2);
-    // Il riquadro unico sopra c'è già: qui sotto la sala non si ripete (i commenti visti contano come letti)
-    if (peeked) {
-      this._qsShownChats = this._qsShownChats || new Set();
-      this._qsShownChats.add(rid);
-      this.qsMarkSeen(rid, talk.length);
-      return '';
-    }
+    // I commenti stanno dietro il fumetto: qui sotto non si ripetono (e contano come letti solo quando li apri)
+    if (peeked) return '';
     // "letti": come prima, la sala vista nella pagina conta come letta (la chat ricorda da dove iniziano i nuovi)
     const fresh = this.qsUnread(r);
     this._qsSeenSnap = this._qsSeenSnap || {};
@@ -6625,6 +6593,7 @@
         if (!rk) return;
         const t = [...rk.childNodes].reverse().find(x => x.nodeType === 3);
         if (t) t.textContent = n; else rk.append(String(n));
+        for (let k = 1; k <= 5; k++) { rk.classList.toggle(`qs-board-rank--${k}`, k === n); row.classList.toggle(`qs-board-row--${k}`, k === n); }
         pop(rk);
       };
       const down = row => {
@@ -6640,7 +6609,8 @@
         const b = row.querySelector('.qs-board-pts b'), o = oldMap.get(row.dataset.coach), n = nextMap.get(row.dataset.coach);
         if (b && o && n && o.points !== n.points) counters.push({ el: b, a: o.points, z: n.points });
       });
-      const steps = [...list.children].indexOf(myLi);
+      // nella lista ci sono anche i primi tre: si sale solo fino al posto nuovo
+      const steps = Math.max(0, [...list.children].indexOf(myLi) - (nextMap.get(username).rank - 1));
       const durs = Array.from({ length: steps }, (_, k) => Math.max(260, 680 - k * 55));
       const total = durs.reduce((x, y) => x + y + 140, 0) + 500;
       let t0 = 0;
@@ -6765,7 +6735,7 @@
         // chi esce dal podio: la sua faccia cade nella sua nuova casella della lista
         tab.querySelectorAll('.qs-board-row[data-coach]').forEach(row => {
           const was = podRects.get(row.dataset.coach);
-          if (!was) return;
+          if (!was || (nextMap.get(row.dataset.coach) || {}).rank <= 3) return;   // chi resta sul podio non cade
           const av = row.querySelector('.qs-sticker');
           const to = av && av.getBoundingClientRect();
           row.classList.add('qs-climb-dropped');
@@ -7043,7 +7013,7 @@
     const oneReport = () => !!(window.app && app.currentTab === 'social' && app._qsBachecaOpen);
     const chatFull = () => !!(window.app && app.currentTab === 'social' && app._qsChatFull);
     const need = () => !!(window.app && app.currentUser) &&
-      (!!document.getElementById('customConfirmModal') || !!openModal() || drawerOpen() || subPage() || oneReport() || chatFull());
+      (!!document.getElementById('customConfirmModal') || !!document.getElementById('qsRegia') || !!openModal() || drawerOpen() || subPage() || oneReport() || chatFull());
     const has = () => !!(history.state && history.state[GUARD]);
     const sync = () => {
       timer = 0;
@@ -7061,6 +7031,8 @@
       const m = openModal();
       const pv = document.getElementById('qsPreview');
       if (c) { const no = c.querySelector('#confirmModalCancel'); no ? no.click() : c.remove(); }
+      // il foglio del verdetto (solo Master)
+      else if (document.getElementById('qsRegia')) app.qsRegiaClose();
       // nel Segnala: prima si chiudono l'anteprima o l'elenco delle regole, non tutta la finestra
       else if (pv && pv.classList.contains('is-open') && app.qsPreviewClose) app.qsPreviewClose();
       else if (app._qsRuleOpen && app.qsRuleToggle) app.qsRuleToggle(false);
@@ -7193,10 +7165,11 @@
 
   // ---------- 81. Bacheca "Tutte": divisa per giorni, cerca, filtri per stato, righe compatte, torna su ----------
   // Sul sito vero le segnalazioni sono tante: una lista unica non faceva capire di che giorno fosse ognuna.
-  // Ora: un titoletto per giorno ("Oggi", "Ieri", "Sabato 13 dicembre" · quante sono) che resta in alto mentre scorri;
-  // si vedono gli ultimi 7 giorni e poi "Mostra i giorni prima". Sopra, un campo per cercare (docente, titolo,
-  // chi ha segnalato, categoria) e i filtri: Tutte, Le mie, La mia squadra, In attesa, Approvate, Rifiutate.
-  // Nella riga resta solo l'ora: il giorno è nel titoletto.
+  // Ora: un titoletto per giorno ("Oggi", "Ieri", "Sabato 13 dicembre" · quante sono);
+  // si vedono gli ultimi 7 giorni e poi "Mostra i giorni prima". Cerca (docente, titolo, chi ha segnalato, categoria),
+  // filtri e calendario stanno in un pannello che si apre dalla lente accanto a "Già decise" (scelta della Master, 23 dicembre).
+  // Riga: foto solo se c'è, titolo, chi e quando, punti (verde +, rosso −, barrati se rifiutata, con "?" se da decidere);
+  // in quelle da decidere anche i voti sì/no, che si aggiornano da soli.
   (function bachecaDays() {
     const DAYS_STEP = 7;
     const PEND_SHOWN = 3;
@@ -7214,8 +7187,6 @@
       return g.charAt(0).toUpperCase() + g.slice(1) + ' ' + d.getDate() + ' ' + MESI[d.getMonth()] + (d.getFullYear() !== now.getFullYear() ? ' ' + d.getFullYear() : '');
     };
     const hhmm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
-
-    const FILTERS = [['all', 'Tutte'], ['mine', 'Le mie'], ['squad', 'La mia squadra'], ['wait', 'In attesa'], ['ok', 'Approvate'], ['no', 'Rifiutate']];
 
     P.qsBachecaList = function (all, deck) {
       const toVote = new Set(deck.map(r => String(r.id)));
@@ -7257,44 +7228,56 @@
       const visible = days.slice(0, shownDays);
       const hiddenDays = days.slice(shownDays);
 
-      const newChip = `<span class="qs-chip qs-chip--new">Nuova</span>`;
       const searchAnim = !!this._qsSearchAnim; this._qsSearchAnim = false;
       const reW = words.filter(w => w.length > 1).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-      const hl = html => {
-        if (!reW.length) return html;
-        const re = new RegExp(`(${reW.join('|')})`, 'gi');
-        return html.replace(/(<b>)([^<]*)(<\/b>)/, (m, a, t, c) => a + t.replace(re, '<mark class="qs-hl">$1</mark>') + c)
-          .replace(/(<span class="qs-brow-meta">[\s\S]*?<\/span><\/span>)([^<·]*)/, (m, a, t) => a + t.replace(re, '<mark class="qs-hl">$1</mark>'));
-      };
-      const row = (r, timeOnly) => {
-        let html = this.qsReportRow(r, toVote.has(String(r.id)));
-        // l'etichetta (Da votare / Approvata / Rifiutata…) ha un posto fisso: a destra, sotto i punti
-        const st = html.match(/<span class="qs-chip(?: qs-chip--(?:ok|no|yellow))?">(?:Approvata|Rifiutata|Da votare|In attesa|Hai detto sì|Hai detto no)<\/span>/);
-        if (st) {
-          const moved = html.replace(st[0], '').replace(/(<span class="qs-points[^"]*">[\s\S]*?<\/span>)(\s*<\/button>)/,
-            (m0, pts, end) => {
-              // bollino unico: punti sopra, esito sotto con la sua icona
-              const kind = /qs-chip--ok/.test(st[0]) ? 'ok' : /qs-chip--no/.test(st[0]) ? 'no' : /qs-chip--yellow/.test(st[0]) ? 'vote' : 'wait';
-              const ic = { ok: 'check-circle', no: 'x-circle', vote: 'hand-pointing', wait: 'hourglass-medium' }[kind];
-              const label = st[0].replace(/<[^>]+>/g, '');
-              return `<span class="qs-brow-side qs-brow-side--${kind}">${pts}<span class="qs-brow-state">${this.qsIcon(ic, 'fill')}<span>${label}</span></span></span>${end}`;
-            });
-          if (moved.includes('qs-brow-side')) html = moved;
+      const hl = txt => reW.length ? txt.replace(new RegExp(`(${reW.join('|')})`, 'gi'), '<mark class="qs-hl">$1</mark>') : txt;
+      const people = toList(this.getData('fanta_users')).length || INITIAL_USERS.length;
+      const boss = !!this.currentUser && this.currentUser.role === 'master';
+      const ready = r => QSLogic.voteStatus(r.voters, people).reached;
+      const lastVotes = this._qsLastVotes || (this._qsLastVotes = {});
+      const row = (r, decided) => {
+        const pts = Number(r.punti) || 0, num = QSLogic.formatPoints(pts), t = when(r);
+        const foto = this.safeImageUrl(r.foto);
+        const name = this.escapeHtml(r.autore || '?');
+        const n = this.qsTalk(r).length, unread = this.qsUnread(r);
+        const time = decided ? (t && r.data ? hhmm(t) : '') : (r.data ? this.escapeHtml(this.qsFriendlyDate(r.data)) : '');
+        const sr = x => `<span class="qs-visually-hidden">${x}</span>`;
+        let side, live = '';
+        if (r.stato === 'approvata') side = `<span class="qs-rw-pt${pts > 0 ? ' is-pos' : pts < 0 ? ' is-neg' : ''}">${sr('Approvata: ')}${num}${sr(' punti')}</span>`;
+        else if (r.stato === 'rifiutata') side = `<span class="qs-rw-pt is-void">${sr('Rifiutata, nessun punto. Erano ')}<s>${num}</s></span>`;
+        else {
+          side = `<span class="qs-rw-pt">${sr(`${toVote.has(String(r.id)) ? 'Da votare. ' : ''}Punti proposti: `)}${num}<i aria-hidden="true">?</i></span>`;
+          const { yes, no } = QSLogic.voteTally(r.voters);
+          const now = `${yes}-${no}`, was = lastVotes[r.id];
+          lastVotes[r.id] = now;
+          const w = k => Math.min(100, k / people * 100).toFixed(1);
+          live = `<span class="qs-rw-live${was && was !== now ? ' is-bump' : ''}"><b class="is-yes">${yes} sì</b><span class="qs-rw-bar" aria-hidden="true"><i style="width:${w(yes)}%"></i><i style="width:${w(no)}%"></i></span><b class="is-no">${no} no</b></span>`;
         }
-        const t = when(r);
-        if (timeOnly && t && r.data) {
-          const friendly = this.escapeHtml(this.qsFriendlyDate(r.data));
-          html = html.replace(` · ${friendly}`, ` · <time>${hhmm(t)}</time>`);
-        }
-        if (isNew(r)) html = html.replace('<span class="qs-brow-tags">', `<span class="qs-brow-tags">${newChip}`).replace('<button type="button" class="qs-brow ', '<button type="button" class="qs-brow is-new ');
-        return timeOnly ? hl(html) : html;
+        const talk = n ? `<span class="qs-rw-com${unread ? ' is-new' : ''}">${this.qsIcon('chat-circle-dots', 'fill')}${unread || n}${sr(unread ? (unread === 1 ? ' commento nuovo' : ' commenti nuovi') : n === 1 ? ' commento' : ' commenti')}</span>` : '';
+        // Solo per il Master: i punti da decidere sono un tasto con la corona (sezione 85)
+        const crown = boss && r.stato === 'in_attesa';
+        return `<li${crown ? ' class="qs-rwk"' : ''}>
+          <button type="button" class="qs-rw${isNew(r) ? ' is-new' : ''}" onclick="app.qsBachecaOpen('${this.jsId(r.id)}')">
+            ${foto ? `<span class="qs-rw-foto"><img src="${this.escapeHtml(foto)}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.remove()"></span>` : ''}
+            <span class="qs-rw-txt">
+              <b class="qs-rw-t">${isNew(r) ? '<span class="qs-rw-new">Nuova</span> ' : ''}${decided ? hl(this.escapeHtml(r.titolo)) : this.escapeHtml(r.titolo)}</b>
+              <span class="qs-rw-meta"><span class="qs-rw-face" aria-hidden="true">${this.getUserAvatarHtml(r.autore || '?', '100%', '11px')}</span><span class="qs-rw-who">${decided ? hl(name) : name}${me && r.autore === me ? ' (tu)' : ''}${time ? ` · <time>${time}</time>` : ''}</span>${talk}</span>
+              ${live}
+            </span>
+            ${crown ? '' : side}
+          </button>${crown ? `
+          <button type="button" class="qs-crown${ready(r) ? ' is-ready' : ''}" aria-haspopup="dialog" aria-label="Decidi il verdetto: ${this.escapeHtml(r.titolo)}, ${num} punti${ready(r) ? ', voti raggiunti' : ''}" onclick="app.qsRegiaOpen('${this.jsId(r.id)}', true)">${this.qsIcon('crown', 'fill')}<span>${num}<i>?</i></span></button>` : ''}
+        </li>`;
       };
 
       const nNew = pending.filter(isNew).length;
       const pendHtml = `<section class="qs-bpend" aria-labelledby="qsPendH">
-          <h3 class="qs-bsec-h" id="qsPendH"><span class="qs-sec-ic" aria-hidden="true">${this.qsIcon('hourglass-medium', 'fill')}</span><span class="qs-bsec-t">Da decidere</span><span class="qs-bsec-n">${pending.length}</span>${nNew ? `<span class="qs-bsec-new">${nNew} ${nNew === 1 ? 'nuova' : 'nuove'}</span>` : ''}</h3>
-          ${pending.length
-            ? `<p class="qs-bsec-sub">Il Master deve ancora approvarle o rifiutarle.</p><ul class="qs-blist qs-bpend-list" role="list" id="qsPendList">${pending.map((r, i) => {
+          <h3 class="qs-bsec-h" id="qsPendH"><span class="qs-bsec-t">Da decidere</span><span class="qs-bsec-n">${pending.length}</span>${nNew ? `<span class="qs-bsec-new">${nNew} ${nNew === 1 ? 'nuova' : 'nuove'}</span>` : ''}</h3>
+          ${boss && pending.length
+            ? [['Pronte: voti raggiunti', 'is-ready', pending.filter(ready)], ['Si vota ancora', '', pending.filter(r => !ready(r))]].filter(g => g[2].length)
+              .map(g => `<h4 class="qs-bgrp ${g[1]}">${g[0]} · ${g[2].length}</h4><ul class="qs-blist" role="list">${g[2].map(r => row(r, false)).join('')}</ul>`).join('')
+            : pending.length
+            ? `<ul class="qs-blist qs-bpend-list" role="list" id="qsPendList">${pending.map((r, i) => {
                 const li = row(r, false);
                 return i < PEND_SHOWN || this._qsPendOpen ? li : li.replace('<li>', `<li hidden class="qs-bpend-more" style="--i:${i - PEND_SHOWN}">`);
               }).join('')}</ul>${pending.length > PEND_SHOWN ? `<button type="button" class="qs-blist-more qs-bpend-toggle" onclick="app.qsPendToggle()" aria-expanded="${!!this._qsPendOpen}" aria-controls="qsPendList"><span>${this._qsPendOpen ? 'Mostra meno' : `Mostra le altre ${pending.length - PEND_SHOWN}`}</span>${this.qsIcon(this._qsPendOpen ? 'caret-up' : 'caret-down', 'bold')}</button>` : ''}`
@@ -7302,19 +7285,17 @@
         </section>`;
 
       const FL = { all: 'Tutte', mine: 'Le mie', squad: 'La mia squadra', ok: 'Approvate', no: 'Rifiutate' };
-      const FI = { all: 'stack', mine: 'user-circle', squad: 'users-three', ok: 'check-circle', no: 'x-circle' };
       const fOpts = ['all', 'mine', 'squad', 'ok', 'no'].filter(k => k !== 'squad' || squad.size).map(k => {
         const n = decidedAll.filter(r => tests[k](r) && match(r)).length;
-        return `<button type="button" class="qs-bfilt-opt${f === k ? ' is-on' : ''}" role="radio" aria-checked="${f === k}" onclick="app.qsFiltPick('${k}')"><span class="qs-bfilt-ic qs-bfilt-ic--${k}" aria-hidden="true">${this.qsIcon(FI[k], 'fill')}</span><span>${FL[k]}</span><b>${n}</b>${f === k ? this.qsIcon('check', 'bold') : ''}</button>`;
+        return `<button type="button" class="qs-bchip${f === k ? ' is-on' : ''}" aria-pressed="${f === k}" data-f="${k}" onclick="app.qsFiltPick('${k}')">${FL[k]} <small>${n}</small></button>`;
       }).join('');
       const filtOn = f !== 'all';
 
       let rowN = 0;
       const daysHtml = visible.map(d => {
         const id = `qsDay${d.k || 'x'}`;
-        const n = d.items.length;
         return `<section class="qs-bday" aria-labelledby="${id}">
-          <h3 class="qs-bday-h" id="${id}"><span class="qs-bday-name">${d.t ? dayLabel(d.t) : 'Senza data'}</span><span class="qs-bday-n">${n} ${n === 1 ? 'segnalazione' : 'segnalazioni'}</span></h3>
+          <h3 class="qs-bday-h" id="${id}"><span class="qs-bday-name">${d.t ? dayLabel(d.t) : 'Senza data'}</span></h3>
           <ul class="qs-blist" role="list">${d.items.map(r => row(r, true).replace('<li>', `<li style="--i:${rowN++}">`)).join('')}</ul>
         </section>`;
       }).join('');
@@ -7326,57 +7307,57 @@
         : f === 'mine' ? 'Nessuna tua segnalazione è stata ancora decisa.'
         : f === 'squad' ? 'Nessuna segnalazione decisa sulle persone della tua squadra, per ora.'
         : 'Nessuna segnalazione decisa, per ora.';
-      const found = words.length && list.length ? (list.length === 1 ? '1 segnalazione trovata' : `${list.length} segnalazioni trovate`) : '';
+      const found = words.length ? (list.length === 1 ? '1 trovata' : `${list.length} trovate`) : '';
 
+      // Lente chiusa: ricerca o filtro attivi restano scritti sotto il titolo, con "Togli"
+      const open = !!this._qsToolsOpen, active = filtOn || !!words.length;
+      const status = active
+        ? `<p class="qs-bstat"><span aria-live="polite" id="qsBlistFound">Stai vedendo: <b>${[filtOn ? FL[f] : '', words.length ? `“${this.escapeHtml(q)}”` : ''].filter(Boolean).join(' · ')}</b>${found ? ` · ${found}` : ''}</span> <button type="button" onclick="app.qsToolsClear()">Togli</button></p>`
+        : '';
       const histHtml = `<section class="qs-bhist" aria-labelledby="qsHistH">
           <span class="qs-bhist-anchor" id="qsHistAnchor" aria-hidden="true"></span>
-          <div class="qs-bhist-bar" id="qsHistBar">
-          <h3 class="qs-bsec-h" id="qsHistH"><span class="qs-sec-ic" aria-hidden="true">${this.qsIcon('gavel', 'fill')}</span><span class="qs-bsec-t">Già decise</span><span class="qs-bsec-n">${decidedAll.length}</span></h3>
-          <div class="qs-btools">
+          <div class="qs-bhist-top">
+            <h3 class="qs-bsec-h" id="qsHistH"><span class="qs-bsec-t">Già decise</span><span class="qs-bsec-n">${decidedAll.length}</span></h3>
+            <button type="button" class="qs-blens${active ? ' is-active' : ''}" id="qsToolsBtn" onclick="app.qsToolsToggle()" aria-expanded="${open}" aria-controls="qsTools" aria-label="Cerca e filtra">${this.qsIcon('magnifying-glass', 'bold')}</button>
+          </div>
+          <div class="qs-btool" id="qsTools"${open ? '' : ' hidden'}>
             <div class="qs-bsearch" role="search">
               <label class="qs-visually-hidden" for="qsBlistQ">Cerca nelle segnalazioni già decise</label>
               ${this.qsIcon('magnifying-glass', 'fill')}
               <input id="qsBlistQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="Cerca" value="${this.escapeHtml(q)}" oninput="app.qsBlistSearch(this.value)">
               ${q ? `<button type="button" class="qs-bsearch-x" onclick="app.qsBlistSearch('', true)" aria-label="Cancella la ricerca">${this.qsIcon('x', 'bold')}</button>` : ''}
             </div>
-            <button type="button" class="qs-bcal-btn${this._qsCalOpen ? ' is-on' : ''}" id="qsCalBtn" onclick="app.qsCalToggle()" aria-expanded="${!!this._qsCalOpen}" aria-controls="qsCal" aria-label="Vai a un giorno">${this.qsIcon('calendar-dots', 'fill')}</button>
-            <button type="button" class="qs-bfilt-btn${filtOn ? ' is-active' : ''}${this._qsFiltOpen ? ' is-on' : ''}" id="qsFiltBtn" onclick="app.qsFiltToggle()" aria-expanded="${!!this._qsFiltOpen}" aria-controls="qsFilt" aria-label="Filtra: ${FL[f]}">${this.qsIcon('funnel-simple', 'fill')}<span>${filtOn ? FL[f] : 'Filtra'}</span>${this.qsIcon('caret-down', 'bold')}</button>
-            ${this._qsFiltOpen ? `<div class="qs-bfilt" id="qsFilt" role="radiogroup" aria-label="Mostra">${fOpts}</div>` : ''}
+            <div class="qs-bchips" role="group" aria-label="Mostra">${fOpts}</div>
+            <button type="button" class="qs-bgoday" id="qsCalBtn" onclick="app.qsCalToggle()" aria-expanded="${!!this._qsCalOpen}" aria-controls="qsCal">${this.qsIcon('calendar-dots', 'fill')}<span>Vai a un giorno</span>${this.qsIcon('caret-down', 'bold')}</button>
             ${this._qsCalOpen ? this.qsCalHtml() : ''}
           </div>
-          <div class="qs-bhist-status${filtOn || found ? ' is-on' : ''}">
-          ${filtOn ? `<p class="qs-bfilt-on">Stai vedendo: <b>${FL[f]}</b> <button type="button" onclick="app.qsFiltPick('all')">Togli il filtro</button></p>` : ''}
-          <p class="qs-bfound${found ? ' is-on' : ''}${searchAnim ? ' is-pop' : ''}" aria-live="polite" id="qsBlistFound">${found ? `${this.qsIcon('sparkle', 'fill')}${found}` : ''}</p>
-          </div>
-          </div>
+          ${status}
           ${list.length ? daysHtml + more : `<p class="qs-blist-empty" role="status">${emptyText}</p>`}
         </section>`;
 
       return `<div class="qs-bacheca-list qs-bdays${searchAnim ? ' is-searched' : ''}">${pendHtml}${histHtml}</div>`;
     };
 
-    // Filtro: un solo tasto che apre la scelta (sotto, dentro la pagina); il calendario e il filtro non stanno aperti insieme
-    P.qsFiltToggle = function (open) {
-      this._qsFiltOpen = open === undefined ? !this._qsFiltOpen : !!open;
-      if (this._qsFiltOpen) this._qsCalOpen = false;
+    // La lente apre e chiude il pannello con Cerca, filtri e calendario (senza ridisegnare la lista)
+    P.qsToolsToggle = function () {
+      this._qsToolsOpen = !this._qsToolsOpen;
       if (this.playSound) this.playSound('click');
-      this.renderSocialFeed();
-      const box = document.getElementById('qsFilt');
-      if (box) {
-        const r = box.getBoundingClientRect();
-        const nav = document.querySelector('.qs-nav');
-        const limit = nav && innerWidth < 900 ? nav.getBoundingClientRect().top - 8 : innerHeight - 8;
-        const tools = box.parentElement.getBoundingClientRect();
-        if (r.bottom > limit && tools.top - r.height - 8 > 70) box.classList.add('is-up');
-        if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) box.classList.add('is-in');
-      }
-      const t = this._qsFiltOpen ? document.querySelector('#qsFilt .qs-bfilt-opt.is-on') : document.getElementById('qsFiltBtn');
-      if (t) t.focus({ preventScroll: true });
+      const box = document.getElementById('qsTools'), btn = document.getElementById('qsToolsBtn');
+      if (!box || !btn) return;
+      if (!this._qsToolsOpen) { this._qsCalOpen = false; const c = document.getElementById('qsCal'); if (c) c.remove(); const g = document.getElementById('qsCalBtn'); if (g) g.setAttribute('aria-expanded', 'false'); }
+      box.hidden = !this._qsToolsOpen;
+      box.classList.toggle('is-in', this._qsToolsOpen);
+      btn.setAttribute('aria-expanded', String(this._qsToolsOpen));
+    };
+    P.qsToolsClear = function () {
+      this._qsBlistQ = '';
+      this.qsBlistFilter('all');
+      const b = document.getElementById('qsToolsBtn');
+      if (b) b.focus({ preventScroll: true });
     };
     P.qsFiltPick = function (k) {
-      this._qsFiltOpen = false;
       this.qsBlistFilter(k);
-      const b = document.getElementById('qsFiltBtn');
+      const b = document.querySelector(`#qsTools .qs-bchip[data-f="${k}"]`);
       if (b) b.focus({ preventScroll: true });
     };
 
@@ -7442,8 +7423,6 @@
     const update = () => {
       ticking = false;
       if (!document.body) return;
-      // "Già decise" fermo in alto: si fa più piccolo e compare l'ombra
-      if (window.app && app.qsHistBarSync) app.qsHistBarSync();
       const on = listOn() && scrollY > 700;
       if (!topBtn && !on) return;
       if (!topBtn) {
@@ -7454,8 +7433,7 @@
         topBtn.innerHTML = window.app && app.qsIcon ? app.qsIcon('arrow-up', 'bold') : '↑';
         topBtn.addEventListener('click', () => {
           window.scrollTo({ top: 0, behavior: reduce() ? 'auto' : 'smooth' });
-          const s = document.getElementById('qsBlistQ');
-          if (s) s.focus({ preventScroll: true });
+          topBtn.blur();
         });
         document.body.appendChild(topBtn);
       }
@@ -7472,7 +7450,7 @@
 
 
   // ---------- 82. Bacheca "Tutte": calendario per saltare a un giorno ----------
-  // Accanto al Cerca un tasto con il calendario: si apre il mese (sotto il campo, non sopra la pagina);
+  // Nel pannello della lente, "Vai a un giorno" apre il mese (sotto, dentro il pannello);
   // i giorni con segnalazioni hanno un pallino e il numero; toccandone uno la lista ci arriva
   // (caricando i giorni che servono) e il calendario si chiude. Frecce per cambiare mese, Esc per chiudere.
   (function bachecaCalendar() {
@@ -7524,16 +7502,11 @@
     const keepFocus = (sel) => { const el = document.querySelector(sel); if (el) el.focus({ preventScroll: true }); };
     P.qsCalToggle = function (open) {
       this._qsCalOpen = open === undefined ? !this._qsCalOpen : !!open;
-      if (this._qsCalOpen) { this._qsCalMonth = null; this._qsFiltOpen = false; }
+      if (this._qsCalOpen) this._qsCalMonth = null;
       if (this.playSound) this.playSound('click');
       this.renderSocialFeed();
       const cal = document.getElementById('qsCal');
       if (cal) {
-        const r = cal.getBoundingClientRect();
-        const nav = document.querySelector('.qs-nav');
-        const limit = nav && innerWidth < 900 ? nav.getBoundingClientRect().top - 8 : innerHeight - 8;
-        const tools = cal.parentElement.getBoundingClientRect();
-        if (r.bottom > limit && tools.top - r.height - 8 > 70) cal.classList.add('is-up');
         if (!reduce()) cal.classList.add('is-in');
       }
       if (!this._qsCalOpen) { keepFocus('#qsCalBtn'); return; }
@@ -7543,9 +7516,7 @@
     };
     P.qsCalMonth = function (delta) {
       this._qsCalMonth = (this._qsCalMonth || 0) + delta;
-      const wasUp = !!document.querySelector('#qsCal.is-up');
       this.renderSocialFeed();
-      if (wasUp) { const c = document.getElementById('qsCal'); if (c) c.classList.add('is-up'); }
       const b = document.querySelector(`#qsCal .qs-bcal-nav:${delta < 0 ? 'first-child' : 'last-child'}`);
       if (b && !b.disabled) b.focus({ preventScroll: true }); else keepFocus('#qsCal .qs-bcal-d.has-n');
     };
@@ -7559,8 +7530,7 @@
       this.renderSocialFeed();
       const h = document.getElementById(`qsDay${k}`);
       if (!h) return;
-      const top = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--qs-bday-top')) || 0)
-        + (document.getElementById('qsHistBar') || { offsetHeight: 0 }).offsetHeight;
+      const top = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--qs-bday-top')) || 0) + 6;
       const y = h.closest('.qs-bday').getBoundingClientRect().top + scrollY - top + 2;
       // vicino: scivola; lontano: salta subito (una scivolata di migliaia di pixel stanca)
       const far = Math.abs(y - scrollY) > innerHeight * 1.5;
@@ -7576,34 +7546,13 @@
       e.preventDefault(); e.stopPropagation();
       app.qsCalToggle(false);
     }, true);
-    // Un tocco fuori lo chiude
-    document.addEventListener('pointerdown', e => {
-      if (!window.app || !app._qsCalOpen) return;
-      if (e.target.closest && e.target.closest('#qsCal, #qsCalBtn')) return;
-      app._qsCalOpen = false;
-      const cal = document.getElementById('qsCal'); if (cal) cal.remove();
-      const b = document.getElementById('qsCalBtn');
-      if (b) { b.classList.remove('is-on'); b.setAttribute('aria-expanded', 'false'); b.innerHTML = app.qsIcon('calendar-dots', 'fill'); }
-    }, true);
     // cambiando pagina il calendario si chiude
     const baseTab82 = P.switchTab;
-    if (baseTab82) P.switchTab = function () { this._qsCalOpen = false; return baseTab82.apply(this, arguments); };
+    if (baseTab82) P.switchTab = function (tab) { this._qsCalOpen = false; if (tab !== 'social') this._qsToolsOpen = false; return baseTab82.apply(this, arguments); };
   })();
 
 
-  // ---------- 83. Bacheca: menu del filtro (Esc, tocco fuori) e "Nuova" dall'ultima visita ----------
-  document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || !window.app || !app._qsFiltOpen || !document.getElementById('qsFilt')) return;
-    e.preventDefault(); e.stopPropagation();
-    app.qsFiltToggle(false);
-  }, true);
-  document.addEventListener('pointerdown', e => {
-    if (!window.app || !app._qsFiltOpen) return;
-    if (e.target.closest && e.target.closest('#qsFilt, #qsFiltBtn')) return;
-    app._qsFiltOpen = false;
-    const box = document.getElementById('qsFilt'); if (box) box.remove();
-    const b = document.getElementById('qsFiltBtn'); if (b) { b.classList.remove('is-on'); b.setAttribute('aria-expanded', 'false'); }
-  }, true);
+  // ---------- 83. Bacheca: "Nuova" dall'ultima visita ----------
   // "Nuova": arrivata dopo l'ultima volta che hai aperto la Bacheca. Il momento si legge entrando e si salva subito,
   // così le etichette restano finché sei in Bacheca e spariscono alla visita dopo. La prima volta nessuna è "nuova".
   const seenKey83 = () => `qsBachecaSeen:${window.app && app.currentUser ? app.currentUser.username : ''}`;
@@ -7614,7 +7563,6 @@
       try { prev = Number(localStorage.getItem(seenKey83())) || 0; localStorage.setItem(seenKey83(), String(Date.now())); } catch (e) {}
       this._qsSeenAt = prev;
     }
-    if (tab !== 'social') this._qsFiltOpen = false;
     return baseTab83.apply(this, arguments);
   };
 
@@ -7644,7 +7592,7 @@
   const baseTab84 = P.switchTab;
   if (baseTab84) P.switchTab = function (tab) { if (tab !== 'social') this._qsPendOpen = false; return baseTab84.apply(this, arguments); };
 
-  // Cerca sul telefono: toccando il campo, "Già decise" sale in cima (strumenti in alto, risultati subito sotto,
+  // Cerca sul telefono: toccando il campo, "Già decise" sale in cima (pannello in alto, risultati subito sotto,
   // sopra la tastiera); mentre scrivi resta lì anche se i risultati sono pochi; "Cerca" sulla tastiera la chiude.
   (function searchKeyboard() {
     const phone = () => !(window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) || innerWidth < 900;
@@ -7652,7 +7600,7 @@
     // scivolata fatta a mano: la meta si ricalcola a ogni fotogramma, così arriva sempre esatta sotto il bordo
     let anim = 0;
     const target = () => {
-      // si sale finché la fascia "Già decise" (con Cerca) si ferma in cima; i risultati sono subito sotto
+      // si sale finché "Già decise" (con Cerca) arriva in cima; i risultati sono subito sotto
       const a = document.getElementById('qsHistAnchor');
       return a ? Math.max(0, a.getBoundingClientRect().top + scrollY) : null;
     };
@@ -7706,39 +7654,247 @@
     });
   })();
 
+  // ---------- 85. Bacheca del Master: la corona sui punti e il foglio del verdetto (scelta della Master, 24 dicembre) ----------
+  // Solo per il Master. In "Tutte" i punti delle segnalazioni da decidere sono un tasto con la corona (giallo se i voti
+  // necessari ci sono già); dentro la segnalazione, al posto della "Regia del Master", un tasto solo. Tutti e due aprono
+  // lo stesso foglio: testimoni, punti proposti, chi prende i punti, commenti, punti da dare, Approva e Rifiuta.
+  // Il Pannello Master non cambia.
+  (function regia() {
+    const isBoss = app => !!app.currentUser && app.currentUser.role === 'master';
+    const listNames = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} e ${a[a.length - 1]}`;
+    const who = r => r.personaggiNomi || r.personaggioNome || '';
+    // Le voci dello storico nate da questa segnalazione: quella dell'approvazione (scritta da approveReport) e quella che la annulla
+    const creditOf = r => `${who(r)}: ${r.titolo} (Approvata dal Master)`;
+    const undoOf = r => `${who(r)}: ${r.titolo} (Approvazione annullata dal Master)`;
 
-  // ---------- 85. Bacheca: la fascia "Già decise" (titolo + Cerca, Calendario, Filtra) resta in alto ----------
-  // misura la fascia (i giorni si fermano subito sotto) e segna quando è ferma in cima
-  P.qsHistBarSync = function () {
-    const bar = document.getElementById('qsHistBar'), a = document.getElementById('qsHistAnchor');
-    if (!bar || !a) return false;
-    const top = parseFloat(getComputedStyle(bar).top) || 0;
-    const stuck = a.getBoundingClientRect().top < top - 1;
-    if (bar.classList.contains('is-stuck') !== stuck) bar.classList.toggle('is-stuck', stuck);
-    const h = bar.offsetHeight + 'px';
-    if (document.documentElement.style.getPropertyValue('--qs-bhist-hj') !== h) document.documentElement.style.setProperty('--qs-bhist-hj', h);
-    return stuck;
-  };
-  // cambiando filtro, ricerca o giorni con la fascia ferma in alto, la pagina non salta: si riparte dall'inizio
-  // dei risultati, con la fascia ancora in cima (prima la lista più corta faceva sparire tutto)
-  const baseFeed85 = P.renderSocialFeed;
-  P.renderSocialFeed = function () {
-    const keep = this._qsKeepBar && !!document.querySelector('#qsHistBar.is-stuck');
-    this._qsKeepBar = false;
-    const out = baseFeed85.apply(this, arguments);
-    const a = document.getElementById('qsHistAnchor'), bar = document.getElementById('qsHistBar');
-    if (bar) { bar.classList.toggle('is-stuck', keep); this.qsHistBarSync(); }
-    if (keep && a && bar) {
-      const y = a.getBoundingClientRect().top + scrollY - (parseFloat(getComputedStyle(bar).top) || 0) + 2;
-      if (y < scrollY) window.scrollTo(0, Math.max(0, y));
-      this.qsHistBarSync();
+    // Le squadre che prenderebbero i punti: stessa regola di approveReport
+    P.qsRegiaWinners = function (r) {
+      const ids = Array.isArray(r.personaggiIds) && r.personaggiIds.length ? r.personaggiIds : [r.personaggioId].filter(Boolean);
+      const teams = this.getData('fanta_teams') || {};
+      return Object.keys(teams).filter(c => {
+        const t = this.normalizeTeam(teams[c]);
+        return t.confirmed && ids.some(id => t.docenti.includes(id) || t.collega === id);
+      });
+    };
+    // Quanti punti di questa segnalazione ha oggi una squadra (approvazione meno annullamenti)
+    const netOf = (app, team, r) => {
+      const a = creditOf(r), b = undoOf(r);
+      const net = app.toList(team && team.puntiStorico).reduce((t, h) => t + (h && (h.motivo === a || h.motivo === b) ? Number(h.pt) || 0 : 0), 0);
+      if (!net) return 0;
+      // due approvate con lo stesso titolo e le stesse persone: si toglie solo la parte di questa
+      const twin = toList(app.getData('fanta_reports')).some(x => x && x.id !== r.id && x.stato === 'approvata' && creditOf(x) === a);
+      return twin ? Number(r.punti) || 0 : net;
+    };
+    P.qsRegiaPaid = function (r) {
+      const teams = this.getData('fanta_teams') || {};
+      return Object.keys(teams).map(c => ({ c, pt: netOf(this, teams[c], r) })).filter(x => x.pt);
+    };
+
+    // Rifiutare una segnalazione già approvata toglie davvero i punti: una voce contraria nello storico di chi li aveva presi
+    const baseReject = P.rejectReport;
+    P.rejectReport = function (rid) {
+      if (!isBoss(this)) return;
+      const found = this.findReport(rid);
+      if (!found || found.stato !== 'approvata') return baseReject.apply(this, arguments);
+      const rep = { ...found };
+      const paid = this.qsRegiaPaid(rep);
+      const ref = this.dbRef(`fanta_reports/${this.safeKey(rep.id)}`);
+      return this.dbWrite(ref && ref.update({ stato: 'rifiutata' })).then(ok => {
+        if (!ok) return false;
+        const date = new Date().toLocaleDateString('it-IT');
+        return Promise.all(paid.map(({ c }) => {
+          const tRef = this.dbRef(`fanta_teams/${c}`);
+          return this.dbWrite(tRef && tRef.transaction(cur => {
+            const t = this.normalizeTeam(cur);
+            const net = netOf(this, t, rep);
+            if (net) t.puntiStorico.push({ data: date, motivo: undoOf(rep), pt: -net });
+            return t;
+          }));
+        })).then(res => {
+          const names = paid.map(x => x.c), pt = paid.length ? QSLogic.formatPoints(paid[0].pt) : '';
+          this.dbPrependToList('fanta_notices', {
+            id: 'notice-rejected-' + Date.now(),
+            tipo: 'RISULTATO SEGNALAZIONE', icona: '❌', badge: 'Annullata',
+            titolo: `❌ Approvazione Annullata: ${who(rep)}`,
+            data: date,
+            testo: `Il Master ha cambiato verdetto: "${rep.titolo}" non è più approvata.${names.length ? ` Punti annullati (${pt}) a: ${names.join(', ')}.` : ' Nessun punto da togliere.'}`
+          });
+          if (res.every(Boolean)) {
+            this.playSound('click');
+            this.showToast(names.length ? `Verdetto cambiato: ${pt} ${paid[0].pt > 0 ? 'tolti' : 'annullati'} a ${listNames(names)}.` : 'Verdetto cambiato: nessun punto da togliere.', 'info');
+          }
+          this.render();
+          return true;
+        });
+      });
+    };
+
+    // Dentro la segnalazione: un tasto al posto del riquadro. Nel Pannello Master resta il riquadro di sempre.
+    const basePanelCard = P.qsMasterPendingCard;
+    if (basePanelCard) P.qsMasterPendingCard = function () {
+      this._qsInPanel = true;
+      try { return basePanelCard.apply(this, arguments); } finally { this._qsInPanel = false; }
+    };
+    const baseBox = P.qsMasterBox;
+    P.qsMasterBox = function (r) {
+      if (this._qsInPanel || !isBoss(this)) return baseBox.apply(this, arguments);
+      const wait = r.stato === 'in_attesa';
+      return `<button type="button" class="qs-regia-open${wait ? '' : ' is-done'}" aria-haspopup="dialog" onclick="app.qsRegiaOpen('${this.jsId(r.id)}')">${this.qsIcon('crown', 'fill')}<span>${wait ? 'Decidi il verdetto' : 'Cambia verdetto'}</span></button>`;
+    };
+
+    // Finito di votare: al Master si offre il passo dopo
+    const baseDone = P.qsBachecaVote;
+    P.qsBachecaVote = function (deck) {
+      const html = baseDone.apply(this, arguments);
+      if (deck.length || !isBoss(this)) return html;
+      const n = toList(this.getData('fanta_reports')).filter(r => r && r.stato === 'in_attesa').length;
+      const out = html.replace(/(<p class="qs-bdone-sub">)[\s\S]*?(<\/p>)/, `$1${n ? 'Ora tocca a te decidere.' : 'Nessun verdetto in sospeso.'}$2`);
+      return n ? out.replace(/<button type="button" class="qs-btn qs-btn--primary"[\s\S]*?<\/button>/,
+        `<button type="button" class="qs-btn qs-btn--primary" onclick="app.qsBachecaView('tutte');window.scrollTo(0, 0)">${this.qsIcon('crown', 'fill')}<span>${n === 1 ? 'Hai 1 verdetto da dare' : `Hai ${n} verdetti da dare`}</span></button>`) : out;
+    };
+
+    // ----- Il foglio -----
+    const box = () => document.getElementById('qsRegia');
+    const inputOf = d => d.querySelector('.qs-regia-step input');
+
+    P.qsRegiaHtml = function (r, full) {
+      const esc = t => this.escapeHtml(t), rid = this.jsId(r.id);
+      const people = toList(this.getData('fanta_users')).length || INITIAL_USERS.length;
+      const v = QSLogic.voteStatus(r.voters, people), wait = r.stato === 'in_attesa', ok = r.stato === 'approvata';
+      const { wit } = this.qsSalaSocial(r), talk = this.qsTalk(r), prop = this.qsSalaProposal(talk, r);
+      const foto = full && this.safeImageUrl(r.foto);
+      const fact = (icon, html) => `<li>${this.qsIcon(icon, 'fill')}<span>${html}</span></li>`;
+      const facts = [fact('eyes', wit.length ? `${wit.length === 1 ? "C'era" : "C'erano"} <b>${esc(listNames(wit))}</b>` : 'Nessun testimone')];
+      if (prop && !ok) facts.push(fact('scales', `Nei commenti ${prop.n === 1 ? 'propongono' : `${prop.n} persone propongono`} <b>${QSLogic.formatPoints(prop.pts)}</b> <button type="button" onclick="app.qsRegiaSet(${prop.pts})">Usa ${QSLogic.formatPoints(prop.pts)}</button>`));
+      let paid = [];
+      if (ok) {
+        paid = this.qsRegiaPaid(r);
+        facts.push(fact('users-three', paid.length ? `Li ${paid.length === 1 ? 'ha' : 'hanno'} presi <b>${esc(listNames(paid.map(x => x.c)))}</b>` : 'Nello storico delle squadre non risultano punti dati per questa segnalazione'));
+      } else {
+        const win = this.qsRegiaWinners(r);
+        facts.push(fact('users-three', win.length ? `I punti vanno a <b>${esc(listNames(win))}</b>${who(r) ? ` (in squadra: ${esc(who(r))})` : ''}` : `Nessuna squadra ha ${esc(who(r) || 'questa persona')}: i punti non vanno a nessuno`));
+      }
+      if (talk.length) {
+        const last = talk.slice(-3), more = talk.length - last.length;
+        facts.push(fact('chat-circle-dots', `${more ? `<small>Gli ultimi 3 di ${talk.length} commenti</small>` : ''}${last.map(c => `<span class="qs-regia-say"><b>${esc(c.autore || '?')}:</b> ${esc(c.testo)}</span>`).join('')}`));
+      }
+      const pts = Number(r.punti) || 0;
+      const undo = paid.length ? `Rifiuta e ${paid[0].pt > 0 ? 'togli' : 'annulla'} ${QSLogic.formatPoints(paid[0].pt)}` : 'Rifiuta';
+      return `
+        <div class="qs-regia-card">
+          <header class="qs-regia-head">
+            <span class="qs-row-icon qs-row-icon--cobalt">${this.qsIcon('crown', 'fill')}</span>
+            <div>
+              <h2 id="qsRegiaT" tabindex="-1" autofocus>${esc(r.titolo || 'Segnalazione')}</h2>
+              <p>di ${esc(r.autore || '?')} · <b class="is-yes">${v.yes} sì</b> <b class="is-no">${v.no} no</b>${wait ? (v.reached ? ' · voti raggiunti' : ` · ${v.missing === 1 ? 'manca 1 sì' : `mancano ${v.missing} sì`}`) : ok ? ' · approvata' : ' · rifiutata'}</p>
+            </div>
+            <button type="button" class="qs-regia-x" onclick="app.qsRegiaClose()" aria-label="Chiudi">${this.qsIcon('x', 'bold')}</button>
+          </header>
+          <div class="qs-regia-body">
+            ${foto ? `<img class="qs-regia-foto" src="${esc(foto)}" alt="" onerror="this.remove()">` : ''}
+            ${full && r.descrizione ? `<p class="qs-regia-txt">${esc(r.descrizione)}</p>` : ''}
+            <ul class="qs-regia-facts" role="list">${facts.join('')}</ul>
+          </div>
+          <footer class="qs-regia-foot">
+            ${ok ? '' : `<div class="qs-regia-step">
+              <label for="masterPtEdit-${rid}">Punti da dare</label>
+              <button type="button" onclick="app.qsRegiaStep(-5)" aria-label="5 punti in meno">−</button>
+              <input type="number" id="masterPtEdit-${rid}" class="qs-input" value="${pts}" oninput="app.qsRegiaSync()">
+              <button type="button" onclick="app.qsRegiaStep(5)" aria-label="5 punti in più">+</button>
+            </div>`}
+            <div class="qs-regia-act">
+              ${ok ? '' : `<button type="button" class="qs-btn qs-btn--yes" data-ok onclick="app.qsRegiaDo('ok')">Approva <span>${QSLogic.formatPoints(pts)}</span></button>`}
+              ${wait || ok ? `<button type="button" class="qs-btn qs-btn--no" onclick="app.qsRegiaDo('no')">${ok ? undo : 'Rifiuta'}</button>` : ''}
+            </div>
+          </footer>
+        </div>`;
+    };
+
+    P.qsRegiaOpen = function (rid, full) {
+      const r = this.findReport(rid);
+      if (!r || !isBoss(this)) return;
+      this.qsRegiaClose(true);
+      const d = document.createElement('dialog');
+      d.id = 'qsRegia'; d.className = 'qs-regia';
+      d.setAttribute('aria-labelledby', 'qsRegiaT');
+      d.innerHTML = this.qsRegiaHtml(r, !!full);
+      this._qsRegia = { rid, full: !!full, stato: r.stato, back: document.activeElement, sig: '' };
+      d.addEventListener('cancel', e => { e.preventDefault(); this.qsRegiaClose(); });
+      d.addEventListener('click', e => { if (e.target === d) this.qsRegiaClose(); });
+      document.body.appendChild(d);
+      if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+      document.documentElement.classList.add('qs-regia-lock');
+      if (this.playSound) this.playSound('click');
+    };
+    P.qsRegiaClose = function (quiet) {
+      const d = box(), st = this._qsRegia;
+      this._qsRegia = null;
+      document.documentElement.classList.remove('qs-regia-lock');
+      if (!d) return;
+      if (d.open && d.close) d.close();
+      d.remove();
+      if (!quiet && st && st.back && st.back.isConnected) st.back.focus({ preventScroll: true });
+    };
+    const read = d => { const i = inputOf(d); const n = i ? parseInt(i.value, 10) : NaN; return n; };
+    P.qsRegiaSync = function () {
+      const d = box(); if (!d) return;
+      const b = d.querySelector('[data-ok]'); if (!b) return;
+      const n = read(d);
+      b.disabled = isNaN(n);
+      b.querySelector('span').textContent = isNaN(n) ? '' : QSLogic.formatPoints(n);
+    };
+    P.qsRegiaSet = function (n) { const d = box(), i = d && inputOf(d); if (i) { i.value = n; this.qsRegiaSync(); } };
+    P.qsRegiaStep = function (k) { const d = box(); if (d) this.qsRegiaSet((read(d) || 0) + k); };
+
+    P.qsRegiaDo = function (what) {
+      const d = box(), st = this._qsRegia;
+      if (!d || !st) return;
+      const { rid } = st, r = this.findReport(rid);
+      // nel frattempo il verdetto è cambiato (altro dispositivo): niente doppioni
+      if (!r || r.stato !== st.stato) { this.qsRegiaClose(); this.showToast('Il verdetto è già cambiato: riapri la segnalazione.', 'info'); return; }
+      if (what === 'ok') {
+        const n = read(d);
+        if (isNaN(n) || r.stato === 'approvata') return;
+        // approveReport legge i punti dai campi con questo nome: tutti uguali a quello che vedi qui
+        document.querySelectorAll(`[id="masterPtEdit-${rid}"]`).forEach(i => { i.value = n; });
+        this.approveReport(rid);
+      } else this.rejectReport(rid);
+      this.qsRegiaClose();
+    };
+
+    // Arriva un voto o un commento mentre il foglio è aperto: si aggiorna, i punti che stai scrivendo restano
+    const baseFeed85 = P.renderSocialFeed;
+    P.renderSocialFeed = function () {
+      const out = baseFeed85.apply(this, arguments);
+      const st = this._qsRegia, d = box();
+      if (st && d) {
+        const r = this.findReport(st.rid);
+        if (!r || !isBoss(this)) this.qsRegiaClose();
+        else if (r.stato === st.stato) {
+          const tmp = document.createElement('div');
+          tmp.innerHTML = this.qsRegiaHtml(r, st.full);
+          ['.qs-regia-head p', '.qs-regia-facts'].forEach(q => {
+            const a = d.querySelector(q), b = tmp.querySelector(q);
+            if (a && b && a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML;
+          });
+        }
+      }
+      return out;
+    };
+    const baseTab85 = P.switchTab;
+    if (baseTab85) P.switchTab = function () { if (this._qsRegia) this.qsRegiaClose(true); return baseTab85.apply(this, arguments); };
+
+    // Con la tastiera del telefono aperta il foglio sta sopra la tastiera
+    if (window.visualViewport) {
+      const fit = () => {
+        const d = box(); if (!d) return;
+        const vv = window.visualViewport, gap = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+        d.style.setProperty('--qs-regia-kb', gap > 80 ? `${Math.round(gap)}px` : '0px');
+        d.style.setProperty('--qs-regia-h', gap > 80 ? `${Math.round(vv.height - 8)}px` : '');
+      };
+      visualViewport.addEventListener('resize', fit);
+      visualViewport.addEventListener('scroll', fit);
     }
-    return out;
-  };
-  ['qsBlistFilter', 'qsBlistSearch'].forEach(name => {
-    const base = P[name];
-    if (base) P[name] = function () { this._qsKeepBar = true; return base.apply(this, arguments); };
-  });
-  window.addEventListener('resize', () => { if (window.app && app.qsHistBarSync) app.qsHistBarSync(); });
+  })();
 
 })();
